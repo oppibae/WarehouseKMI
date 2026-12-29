@@ -137,9 +137,17 @@ body.pilih{padding:0;background:#101512}body.pilih>header,body.pilih>#sim{displa
 .lv{display:inline-block;padding:1px 7px;border-radius:5px;font-size:12.5px;font-weight:700;background:var(--c);color:#fff;border:1px solid var(--c)}.lv.menipis,.lv.kosong{color:#17150c}.lv.tanpa{color:var(--ink);border-color:var(--ink)}
 .locs .kt{grid-column:3/-1;margin-top:-6px}
 @media(max-width:760px){.locs button{grid-template-columns:64px 48px 1fr auto;gap:8px}.locs .th{width:48px}.lvs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+textarea{width:100%;font:inherit;padding:10px 12px;border:1.5px solid var(--ink);border-radius:8px;resize:vertical}
+.f3.q3{grid-template-columns:repeat(3,minmax(0,1fr))}.f3.q3>:last-child:nth-child(3){grid-column:auto}
+@media(max-width:500px){#nav:has(:nth-child(7)) a{white-space:normal;line-height:1.15;display:flex;align-items:center;justify-content:center;min-height:46px;padding:4px 1px;font-size:11.5px}}
+.sheet.lebar{width:297mm;min-height:209mm;padding:6mm 5mm}.sheet.lebar table{font-size:10.5px;table-layout:fixed}.sheet.lebar th{background:none;padding:2px}.sheet.lebar td{height:6.6mm;padding:1px 3px;overflow-wrap:anywhere}.sheet.lebar td.c{text-align:center}
+.jh{display:grid;grid-template-columns:62mm 1fr 66mm;align-items:start;margin-bottom:5px}.jh img{width:60mm;height:auto}.jh h2{text-align:center;font-size:19px;padding-top:4px}.jh dl{display:grid;grid-template-columns:27mm 1fr;gap:3px 0;margin:8px 0 0;font-size:11px;font-weight:700}.jh dt,.jh dd{margin:0;color:#000;font-weight:700}
+.sheet.lebar .sg{margin-top:3mm}.sheet.lebar .sg div{width:32mm}.sheet.lebar .sg p{padding:2px}.sheet.lebar .sg b{margin-top:13mm;border-top:1px solid #000;padding:2px}
 @media print{
   @page{size:A4;margin:10mm}
+  @page lebar{size:A4 landscape;margin:5mm}
   body{padding:0}body>*:not(#pv),.pvbar{display:none!important}
   #pv{position:static;overflow:visible;background:#fff}
   .sheet{width:auto;min-height:0;margin:0;padding:0;break-after:page}.sheet:last-child{break-after:auto}
+  .sheet.lebar{page:lebar;width:auto;min-height:0;padding:0}
 }

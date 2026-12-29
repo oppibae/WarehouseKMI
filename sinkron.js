@@ -13,11 +13,11 @@ async function panggil(net,isi){
   finally{clearTimeout(t)}
 }
 /* Tandai semuanya untuk dikirim ulang ke server yang kosong. */
-function semuaKotor(){S.docs.forEach(kotor);S.ubahKotor={};for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah),...S.docs.flatMap(d=>d.foto||[]).filter(id=>FOTO.has(id))])kotorPart(id)}
+function semuaKotor(){S.docs.forEach(kotor);S.ubahKotor={};for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah),...Object.keys(S.job),...S.docs.flatMap(d=>d.foto||[]).filter(id=>FOTO.has(id))])kotorPart(id)}
 const antre=()=>S.docs.filter(d=>d.k).length+Object.keys(S.ubahKotor).length;
 const kemas=d=>{const{k,...x}=d;return x};
-const dataPart=id=>{if(id.startsWith('foto:'))return paketFoto(id);const b=S.baru.find(p=>p.id===id);return{id,baru:!!b,data:{...b,...S.ubah[id]}}};
-function terimaPart(x){if(String(x?.id).startsWith('foto:'))return;if(!x||typeof x.data!=='object'||!x.data)return;const id=String(x.id),o=rapiPart({...x.data});delete o.id;if(typeof o.img==='string'&&o.img&&!/^(data:image\/|img\/)/.test(o.img))delete o.img;
+const dataPart=id=>{if(id.startsWith('foto:'))return paketFoto(id);if(id.startsWith('job:'))return paketJob(id);const b=S.baru.find(p=>p.id===id);return{id,baru:!!b,data:{...b,...S.ubah[id]}}};
+function terimaPart(x){if(String(x?.id).startsWith('foto:'))return;if(String(x?.id).startsWith('job:'))return terimaJob(x);if(!x||typeof x.data!=='object'||!x.data)return;const id=String(x.id),o=rapiPart({...x.data});delete o.id;if(typeof o.img==='string'&&o.img&&!/^(data:image\/|img\/)/.test(o.img))delete o.img;
   if(x.baru){const i=S.baru.findIndex(p=>p.id===id),b={id,name:id,model:MODEL[0],snp:1,lok:'',img:'',...o};if(i<0)S.baru.push(b);else S.baru[i]=b;delete S.ubah[id]}else S.ubah[id]=o}
 function terimaDoc(d){if(!docSah(d))return false;rapiDoc(d);const i=S.docs.findIndex(x=>x.id===d.id);if(i<0){S.docs.push(d);return true}const l=S.docs[i];if(l.k&&d.status==='tunggu')return false;if(JSON.stringify(kemas(l))===JSON.stringify(d)){delete l.k;return false}S.docs[i]=d;return true}
 
@@ -30,8 +30,9 @@ async function sinkron(){
       await Promise.all(r.parts.filter(x=>String(x?.id).startsWith('foto:')&&(r.reset||!S.ubahKotor[x.id])).map(terimaFoto)); // tersimpan dulu, baru nomor rev maju
       if(S.net!==net)break; // diputus atau diganti selama menunggu
       if(r.reset){ // semua data diganti dari HP lain: buang salinan lama, kecuali kiriman yang belum pernah sampai
-        const simpanan=S.docs.filter(d=>d.k&&d.status==='tunggu'&&!r.docs.some(x=>x.id===d.id)&&!S.sim);S.docs=[];S.ubah={};S.baru=[];S.ubahKotor={};S.hitung={};net.epoch=r.epoch;S.sim=!!r.sim;
-        r.parts.forEach(terimaPart);r.docs.forEach(terimaDoc);S.docs.push(...simpanan);for(const d of simpanan)for(const id of d.foto||[])if(FOTO.has(id))kotorPart(id);buangFotoLepas();berubah=true}
+        const simpanan=S.docs.filter(d=>d.k&&d.status==='tunggu'&&!r.docs.some(x=>x.id===d.id)&&!S.sim);const jobBaru=Object.entries(S.ubahKotor).filter(([id])=>id.startsWith('job:')),jobLama=S.job;S.job={};S.docs=[];S.ubah={};S.baru=[];S.ubahKotor={};S.hitung={};net.epoch=r.epoch;S.sim=!!r.sim;
+        r.parts.forEach(terimaPart);r.docs.forEach(terimaDoc);for(const[id,k]of jobBaru){if(jobLama[id])S.job[id]=jobLama[id];else delete S.job[id];S.ubahKotor[id]=k}
+        S.docs.push(...simpanan);for(const d of simpanan)for(const id of d.foto||[])if(FOTO.has(id))kotorPart(id);buangFotoLepas();berubah=true}
       else{
         const bentrok=new Set(r.bentrok||[]);
         for(const d of S.docs)if(kirimK.has(d.id)&&d.k===kirimK.get(d.id)&&!bentrok.has(d.id))delete d.k;
@@ -78,7 +79,7 @@ async function sambungForm(f){
   else{n={url:v.url.value.trim(),kunci:v.kunci.value.trim()};if(!urlSah(n.url))return e('Alamat harus diawali https://script.google.com/macros/s/ dan berakhir /exec.');if(!n.kunci)return e('Kunci harus diisi.')}
   b.disabled=true;b.textContent='Menyambung...';
   try{const i=await panggil(n,{aksi:'info'}),pasang=()=>{S.net={...n,epoch:i.epoch,rev:0,akhir:0}};
-    if(i.jumlah||i.rev)tanya('Pakai data dari HP lain?',`Google Sheet sudah berisi ${i.jumlah} dokumen. Data yang ada di HP ini diganti dengan data itu.`,'Pakai data itu',()=>{pasang();S.docs=[];S.ubah={};S.baru=[];S.ubahKotor={};S.hitung={};S.sim=!!i.sim;buangFotoLepas();simpan();render();sinkron()});
+    if(i.jumlah||i.rev)tanya('Pakai data dari HP lain?',`Google Sheet sudah berisi ${i.jumlah} dokumen. Data yang ada di HP ini diganti dengan data itu.`,'Pakai data itu',()=>{pasang();S.docs=[];S.job={};S.ubah={};S.baru=[];S.ubahKotor={};S.hitung={};S.sim=!!i.sim;buangFotoLepas();simpan();render();sinkron()});
     else if(!bisaEdit())e(`Google Sheet masih kosong. Sambungkan HP ${PPIC} dulu.`);
     else tanya('Kirim data HP ini?',`Google Sheet masih kosong. ${S.docs.length} dokumen dari HP ini${S.sim?' (termasuk contoh simulasi)':''} menjadi data awal untuk semua HP.`,'Kirim',async()=>{try{const r=await panggil(n,{aksi:'ganti',epoch:i.epoch,sim:S.sim});i.epoch=r.epoch;pasang();semuaKotor();simpan();render();sinkron()}catch(x){toast(x.message)}});
   }catch(x){e(x.message)}

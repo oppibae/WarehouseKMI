@@ -4,6 +4,7 @@
 const PT='PT. Kitada Manufacturing Indonesia';
 let sheets=[],namaPdf='';
 function lembar(d){
+  if(d.job)return htmlJob(d);
   const c=x=>x&&x.img!==undefined?(x.img?`<img src="${h(x.img)}" alt="">`:''):h(x);
   return `<article class="sheet"><div class="sh"><div><div class="co">${PT}, Warehouse KMI</div><h2>${h(d.t)}</h2></div>${d.img?`<img src="${h(d.img)}" alt="">`:''}</div>
   <div class="kv">${d.kv.map(([k,v])=>`<div><span>${h(k)}</span><b>: ${h(v)}</b></div>`).join('')}</div>${d.svg||''}
@@ -68,8 +69,9 @@ async function gambar(src,W,skala=1){ // jadikan JPEG supaya bisa masuk PDF; nul
 const muatDlm=(o,x,y,w,t)=>{let a=w,b=w*o.r;if(b>t){b=t;a=t/o.r}return[o.u,'JPEG',x+(w-a)/2,y+(t-b)/2,a,b]};
 async function buatPdf(docs){
   await skrip('vendor/jspdf.umd.min.js');await skrip('vendor/jspdf.plugin.autotable.min.js');
-  const pdf=new jspdf.jsPDF({unit:'mm',format:'a4',compress:true});let gagal=0;
+  const pdf=new jspdf.jsPDF({unit:'mm',format:'a4',compress:true,orientation:docs[0].job?'landscape':'portrait'});let gagal=0;
   for(const[n,d]of docs.entries()){
+    if(d.job){if(n)pdf.addPage('a4','landscape');gagal+=await pdfJob(pdf,d);continue}
     if(n)pdf.addPage();let y=12;
     pdf.setFont('helvetica','normal').setFontSize(9).text(`${PT}, Warehouse KMI`,10,y);pdf.setFont('helvetica','bold').setFontSize(16).text(d.t,10,y+8);
     if(d.img){const g=await gambar(d.img);if(g)pdf.addImage(...muatDlm(g,170,8,30,20),d.img);else gagal++}
@@ -87,7 +89,7 @@ async function buatPdf(docs){
     if(d.foto?.length){if(bawah+56>285){pdf.addPage();bawah=8}for(const[i,u]of d.foto.entries()){const g=await gambar(u);if(g)pdf.addImage(...muatDlm(g,10+i*64,bawah+5,60,46));else gagal++}bawah+=51}
     if(d.sign){let s=bawah+6;if(s+32>285){pdf.addPage();s=14}d.sign.forEach(([j,nm],i)=>{const x=200-42*(d.sign.length-i);pdf.setLineWidth(.2).rect(x,s,42,30).line(x,s+6,x+42,s+6);pdf.setFontSize(8).setFont('helvetica','normal').text(j,x+21,s+4,{align:'center'});pdf.setFont('helvetica','bold').text(nm,x+21,s+28,{align:'center'})})}
   }
-  const N=pdf.getNumberOfPages();for(let i=1;i<=N;i++)pdf.setPage(i).setFont('helvetica','normal').setFontSize(7.5).text(`Halaman ${i} dari ${N}`,200,291,{align:'right'});
+  const N=docs[0].job?0:pdf.getNumberOfPages();for(let i=1;i<=N;i++)pdf.setPage(i).setFont('helvetica','normal').setFontSize(7.5).text(`Halaman ${i} dari ${N}`,200,291,{align:'right'});
   return{blob:pdf.output('blob'),gagal};
 }
 $('#pvpdf').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Membuat PDF...';

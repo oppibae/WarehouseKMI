@@ -38,7 +38,7 @@ const int=v=>Math.max(0,Math.floor(Number(v)||0));
 let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3500)};
 
 /* ---------- Data ---------- */
-const kosong=()=>({v:1,user:'',ubah:{},baru:[],docs:[],sim:false,draft:null,hitung:{},ubahKotor:{},net:null});
+const kosong=()=>({v:1,user:'',ubah:{},baru:[],docs:[],sim:false,draft:null,hitung:{},ubahKotor:{},net:null,job:{},jd:null});
 let S=kosong(),gagalSimpan=false;
 const acak=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const angka=v=>Number.isFinite(+v)?+v:0;
@@ -47,7 +47,7 @@ const docSah=d=>d&&typeof d.no==='string'&&Object.hasOwn(JENIS,d.jenis)&&Object.
 function rapiDoc(d){if(d.foto!==undefined){d.foto=Array.isArray(d.foto)?d.foto.filter(idFoto).slice(0,FOTO_PER_DOK):[];if(!d.foto.length)delete d.foto}d.id=String(d.id||acak());d.shift=angka(d.shift)||1;d.ts=angka(d.ts);if(d.cekTs!==undefined)d.cekTs=angka(d.cekTs);for(const l of d.lines){l.p=String(l.p);l.tipe=l.tipe==='K'?'K':'S';for(const k of['box','sisa','isi','pcs'])l[k]=angka(l[k]);for(const k of['cek','catat','fisik'])if(l[k]!==undefined)l[k]=angka(l[k]);l.isi=l.isi||1}return d}
 function rapiPart(o){for(const k of['snp','kardus'])if(o[k]!==undefined)o[k]=Math.max(1,int(o[k]));if(o.butuh!==undefined)o.butuh=int(o.butuh);for(const k of['gr','ct','shift'])if(o[k]!==undefined)o[k]=angka(o[k]);if(o.model!==undefined&&!MODEL.includes(o.model))o.model=MODEL[0];return o}
 const sah=o=>!!o&&o.v===1&&Array.isArray(o.docs)&&Array.isArray(o.baru)&&!!o.ubah&&typeof o.ubah==='object'&&o.docs.every(docSah);
-function pakai(o){S={...kosong(),...o};S.docs.forEach(rapiDoc);S.baru.forEach(rapiPart);Object.values(S.ubah).forEach(rapiPart);_p=0}
+function pakai(o){S={...kosong(),...o};S.docs.forEach(rapiDoc);S.baru.forEach(rapiPart);rapiSemuaJob();Object.values(S.ubah).forEach(rapiPart);_p=0}
 function muat(){try{const o=JSON.parse(localStorage.getItem(KUNCI));if(sah(o)){pakai(o);return true}}catch(e){}return false}
 function simpan(){_p=0;try{localStorage.setItem(KUNCI,JSON.stringify(S));gagalSimpan=false}catch(e){if(!gagalSimpan)toast('Data tidak tersimpan: memori browser penuh atau diblokir. Buat cadangan sekarang.');gagalSimpan=true}}
 /* Tandai berubah supaya dikirim ke HP lain. */
@@ -87,7 +87,7 @@ function ketLine(d,l){const a=[JENIS[d.jenis]];if(d.jenis==='repack')a[0]=`Repac
 
 /* Contoh data untuk simulasi */
 function simulasi(){
-  S={...kosong(),user:S.user,ubah:S.ubah,baru:S.baru,ubahKotor:S.ubahKotor,net:S.net,sim:true};_p=0;
+  S={...kosong(),user:S.user,ubah:S.ubah,baru:S.baru,ubahKotor:S.ubahKotor,net:S.net,job:S.job,jd:S.jd,sim:true};_p=0;
   const now=Date.now(),H=864e5,at=(h,j)=>Math.min(new Date(iso(new Date(now-h*H))+'T00:00').getTime()+j*36e5,now-6e4*(5-(j%5)));
   const L=(id,tipe,box,sisa=0,cb=box,cs=sisa)=>{const p=part(id),isi=isiBox(p,tipe);return{p:id,tipe,box,sisa,isi,pcs:box*isi+sisa,cek:cb*isi+cs}};
   const D=(hr,jam,jenis,petugas,lines,status='ok',ket='',cekKet='')=>{const ts=at(hr,jam),t=iso(new Date(now-hr*H));if(status!=='ok')lines.forEach(l=>delete l.cek);S.docs.push({id:acak(),k:1,no:nomor(jenis,t,petugas),tgl:t,shift:jam<19?1:2,jenis,petugas,ket,ts,status,lines,...(status==='tunggu'?{}:{cekOleh:PPIC,cekTs:ts+(jenis==='adj'?0:9e5),cekKet})})};
@@ -104,14 +104,14 @@ function simulasi(){
 }
 
 /* ---------- Tampilan ---------- */
-const VIEW={peta:'Peta',katalog:'Katalog',serah:'Serah terima',stockcard:'Stockcard',data:'Data stok',cetak:'Cetak'};
+const VIEW={peta:'Peta',katalog:'Katalog',serah:'Serah terima',stockcard:'Stockcard',data:'Data stok',cetak:'Cetak',jobdesk:'Jobdesk'};
 const ui={area:'TBJ',cari:'',pm:'',ps:'',warna:'status',model:'',qk:'',f:'tunggu',sc:'M015C011',dari:'',sampai:''};
 /* Profil dipilih setiap kali aplikasi dibuka; memuat ulang halaman tidak menanyakan lagi. */
 let aktif='';const ingat=v=>{try{if(v===undefined)return sessionStorage.getItem('wkmi-profil');sessionStorage.setItem('wkmi-profil',v)}catch(e){}return aktif};
 const bisaEdit=()=>!!ORANG[aktif]?.edit;
 function masuk(n){if(!Object.hasOwn(ORANG,n))return;aktif=n;ingat(n);S.user=n;if(PETUGAS.includes(n))draf().petugas=n;ui.d=bisaEdit()?'hitung':'net';simpan();render();scrollTo(0,0)}
 function vMasuk(){return `<div class="mk"><p class="mkb"><img src="icons/192.png" alt="" width="36" height="36">WAREHOUSE KMI</p><h1>Siapa yang sedang bertugas?</h1><p>Pilih profilmu untuk masuk ke gudang.</p><ul>${Object.entries(ORANG).map(([n,o])=>`<li><button data-a="masuk" data-id="${n}"><span class="av" style="--w:${o.w}">${o.i||n.slice(0,2)}${o.edit?'<i>EDIT</i>':''}</span><b>${n}</b><small>${o.j}</small></button></li>`).join('')}</ul></div>`}
-const view=()=>VIEW[location.hash.slice(1)]?location.hash.slice(1):'peta';
+const view=()=>VIEW[location.hash.slice(1)]&&(location.hash!=='#jobdesk'||bisaJob())?location.hash.slice(1):'peta';
 const foto=(p,c='')=>p.img?`<img class="${c}" src="${h(p.img)}" alt="${h(p.name)}" loading="lazy">`:`<span class="noimg ${c}">Tanpa foto</span>`;
 const opsiPart=v=>MODEL.map(m=>`<optgroup label="${m}">${parts().filter(p=>p.model===m).map(p=>`<option value="${h(p.id)}"${p.id===v?' selected':''}>${h(p.name)} (${h(p.id)})</option>`).join('')}</optgroup>`).join('');
 const opsi=(o,v)=>o.map(([k,t])=>`<option value="${h(k)}"${String(k)===String(v)?' selected':''}>${h(t)}</option>`).join('');
@@ -119,10 +119,10 @@ const opsi=(o,v)=>o.map(([k,t])=>`<option value="${h(k)}"${String(k)===String(v)
 function render(){
   _p=0;document.body.classList.toggle('pilih',!aktif);if(!aktif){$('#main').innerHTML=vMasuk();return}
   const v=view(),n=S.docs.filter(d=>d.status==='tunggu').length;
-  $('#nav').innerHTML=Object.entries(VIEW).map(([k,t])=>`<a href="#${k}"${k===v?' aria-current="page"':''}>${k==='data'&&!bisaEdit()?'Sambungan':t}${k==='serah'&&n?`<i aria-label="${n} menunggu cek">${n}</i>`:''}</a>`).join('');
+  $('#nav').innerHTML=Object.entries(VIEW).filter(([k])=>k!=='jobdesk'||bisaJob()).map(([k,t])=>`<a href="#${k}"${k===v?' aria-current="page"':''}>${k==='data'&&!bisaEdit()?'Sambungan':t}${k==='serah'&&n?`<i aria-label="${n} menunggu cek">${n}</i>`:''}</a>`).join('');
   $('#user').innerHTML=`<span class="av" style="--w:${ORANG[aktif].w}">${ORANG[aktif].i||aktif.slice(0,2)}</span><span>${aktif}<small>Ganti profil</small></span>`;
   $('#sim').hidden=!S.sim;$('#sim').innerHTML='Stok dan dokumen di sini contoh simulasi.'+(bisaEdit()?' <button data-a="mulai">Mulai dari kosong</button>':'');self.tampilNet?.();
-  $('#main').innerHTML={peta:vPeta,katalog:vKatalog,serah:vSerah,stockcard:vKartu,data:vData,cetak:vCetak}[v]();
+  $('#main').innerHTML={peta:vPeta,katalog:vKatalog,serah:vSerah,stockcard:vKartu,data:vData,cetak:vCetak,jobdesk:vJob}[v]();
 }
 
 /* Peta mengikuti denah: atas QC memanjang di atas, empat area lain di lorong kiri. [x,y] pojok kiri atas kotak. */
@@ -329,13 +329,13 @@ const A={
   f:id=>{ui.f=id;render()},jenis:id=>{draf().jenis=id;simpan();render()},tambahline:()=>{draf().lines.push(barisBaru());simpan();render();$$('.line select[name=p]').at(-1)?.focus()},hapusline:i=>{draf().lines.splice(+i,1);simpan();render()},
   cek:cekDialog,tolak:()=>putus(false),batal:no=>tanya('Batalkan dokumen?',`${no} ditandai dibatalkan. Stok tidak berubah karena belum dicek.`,'Batalkan dokumen',()=>{const d=S.docs.find(x=>x.no===no);if(d?.status==='tunggu'){d.status='batal';kotor(d);lapor()}render()}),
   opname,ya:()=>{const f=_ya;tutup();f()},
-  mulai:()=>tanya('Kosongkan stok?','Semua dokumen dan stok dihapus. Katalog, isi box, foto, dan lokasi tetap ada. Unduh cadangan dulu kalau datanya masih dipakai.','Kosongkan',()=>gantiSemua(()=>{S.docs=[];S.sim=false;S.draft=null;S.hitung={}},'Stok kosong. Isi stok awal di menu Data stok.')),
+  mulai:()=>tanya('Kosongkan stok?','Semua dokumen dan stok dihapus. Katalog, isi box, foto, lokasi, dan jobdesk tetap ada. Unduh cadangan dulu kalau datanya masih dipakai.','Kosongkan',()=>gantiSemua(()=>{S.docs=[];S.sim=false;S.draft=null;S.hitung={}},'Stok kosong. Isi stok awal di menu Data stok.')),
   contoh:()=>tanya('Isi data simulasi?','Dokumen dan stok sekarang diganti dengan data contoh.','Ganti',()=>gantiSemua(simulasi,'Data simulasi dimuat')),
   backup:()=>unduh(`warehouse-kmi-${iso()}.json`,JSON.stringify({...S,net:null,gambar:Object.fromEntries(FOTO)}),'application/json'),restore:()=>$('#fr').click()
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a]&&(!UBAH.has(b.dataset.a)||boleh()))A[b.dataset.a](b.dataset.id)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('g[data-a]')){e.preventDefault();const id=e.target.dataset.id;A.area(id);$(`g[data-id="${id}"]`)?.focus()}});
-document.addEventListener('submit',e=>{e.preventDefault();if(e.target.getAttribute('id')!=='fsb'&&!boleh())return;({fs:kirim,fh:simpanHitung,fsb:sambungForm,fc:()=>putus(true),fo:simpanOpname,fp:simpanPart})[e.target.getAttribute('id')]?.(e.target)});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.getAttribute('id')!=='fsb'&&!boleh())return;({fs:kirim,fh:simpanHitung,fsb:sambungForm,fc:()=>putus(true),fo:simpanOpname,fp:simpanPart,fj:simpanJob,fja:simpanAturJob})[e.target.getAttribute('id')]?.(e.target)});
 function ubahDraf(t){const d=draf(),r=t.closest('.line');if(r){const l=d.lines[+r.dataset.i];l[t.name]=t.value;$('.info',r).innerHTML=infoLine(l,d.jenis)}else if(t.name)d[t.name]=t.value;$('#err').textContent='';simpan()}
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='cari'){ui.cari=t.value;$('#map').innerHTML=peta(ui.area,ui.cari);$('#loks').innerHTML=daftarLok()}
@@ -350,7 +350,7 @@ document.addEventListener('change',async e=>{const t=e.target;
   else if(t.name==='model'&&t.closest('#fp')){const f=t.form,id=f.dataset.id;f.elements.lok.innerHTML=opsiLok(id?part(id):{id:'',lok:''},t.value)}
   else if(t.name==='foto'&&t.files[0]){try{fotoBaru=await bacaFoto(t.files[0])}catch(x){t.value='';$('#perr').textContent='Foto tidak bisa dibaca. Pakai JPG atau PNG.'}}
   else if(t.id==='fcsv'&&t.files[0]){const f=t.files[0];await bacaCsv(f);t.value=''}
-  else if(t.id==='fr'&&t.files[0]){const s=await t.files[0].text();t.value='';let o;try{o=JSON.parse(s)}catch(x){}if(!sah(o))return toast('File ini bukan cadangan Warehouse KMI.');tanya('Pulihkan cadangan?',`Data${S.net?' di semua HP yang tersambung':' di perangkat ini'} diganti dengan isi cadangan (${o.docs.length} dokumen).`,'Pulihkan',()=>gantiSemua(()=>{const{net,user}=S;pakai(o);S.net=net;S.user=user;delete S.gambar;for(const id in o.gambar||{})terimaFoto({id,data:o.gambar[id]});S.docs.forEach(kotor);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah)])kotorPart(id)},'Cadangan dipulihkan'))}
+  else if(t.id==='fr'&&t.files[0]){const s=await t.files[0].text();t.value='';let o;try{o=JSON.parse(s)}catch(x){}if(!sah(o))return toast('File ini bukan cadangan Warehouse KMI.');tanya('Pulihkan cadangan?',`Data${S.net?' di semua HP yang tersambung':' di perangkat ini'} diganti dengan isi cadangan (${o.docs.length} dokumen).`,'Pulihkan',()=>gantiSemua(()=>{const{net,user,job}=S;pakai(o);if(!o.job)S.job=job;S.net=net;S.user=user;delete S.gambar;for(const id in o.gambar||{})terimaFoto({id,data:o.gambar[id]});S.docs.forEach(kotor);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah),...Object.keys(S.job)])kotorPart(id)},'Cadangan dipulihkan'))}
 });
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 addEventListener('storage',e=>{if(e.key===KUNCI&&!dlg.open){muat();S.user=aktif||S.user;render()}});
