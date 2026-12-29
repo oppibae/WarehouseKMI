@@ -130,6 +130,13 @@ body.pilih{padding:0;background:#101512}body.pilih>header,body.pilih>#sim{displa
 .ft button:not(.x){padding:0;border:1.5px solid var(--line);overflow:hidden;width:96px;height:76px}.ft img{display:block;width:100%;height:100%;object-fit:cover}.ft .x{min-height:36px;padding:2px 8px;font-size:14px}
 #lihat{width:min(720px,calc(100vw - 24px));text-align:center}#lihat img{display:block;width:100%;max-height:calc(100dvh - 140px);object-fit:contain;margin-bottom:12px}
 .sheet .fp{display:flex;gap:10px;margin-top:10px;break-inside:avoid}.sheet .fp img{max-width:60mm;max-height:46mm;object-fit:contain}
+.stt{display:grid;gap:12px;margin-bottom:22px}.stt .row{justify-content:space-between}
+.lvs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.lvs button{display:flex;align-items:center;gap:10px;text-align:left;white-space:normal;background:#fff;border:1.5px solid var(--ink);border-left:12px solid var(--c);padding:8px 10px}
+.lvs b{font-size:26px;line-height:1;font-variant-numeric:tabular-nums}.lvs small{display:block;font-weight:400}.lvs button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink) var(--ink) var(--ink) var(--c)}.lvs button[aria-pressed=true] small{color:#fff}
+.aman{--c:#15924a}.menipis{--c:#f08a00}.kritis{--c:#d81b1b}.kosong{--c:#8791a5}.tanpa{--c:#fff}
+.lv{display:inline-block;padding:1px 7px;border-radius:5px;font-size:12.5px;font-weight:700;background:var(--c);color:#fff;border:1px solid var(--c)}.lv.menipis,.lv.kosong{color:#17150c}.lv.tanpa{color:var(--ink);border-color:var(--ink)}
+.locs .kt{grid-column:3/-1;margin-top:-6px}
+@media(max-width:760px){.locs button{grid-template-columns:64px 48px 1fr auto;gap:8px}.locs .th{width:48px}.lvs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{
   @page{size:A4;margin:10mm}
   body{padding:0}body>*:not(#pv),.pvbar{display:none!important}

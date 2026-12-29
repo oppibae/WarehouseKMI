@@ -45,7 +45,7 @@ function simpanHitung(f){
 const CSV={
   stok:{t:'Stok',d:'Masuk ke lembar input stok untuk diperiksa sebelum disimpan.',k:['kode_part','box_standar','sisa_standar','box_kardus','sisa_kardus'],c:[['M015C011',20,0,8,0],['M016C011',18,4,'','']]},
   serah:{t:'Serah terima',d:`Menjadi dokumen yang menunggu cek ${PPIC}.`,k:['tanggal','shift','jenis','petugas','kode_part','tipe_box','jumlah_box','sisa_pcs','keterangan'],c:[['HARI',1,'masuk','EDY','M015C011','standar',10,0,''],['HARI',1,'masuk','EDY','M016C011','standar',10,0,''],['HARI',2,'keluar','HILDAN','M035C00A','standar',4,0,'kirim malam']]},
-  part:{t:'Part',d:`Menambah part baru atau mengubah nama, isi box, dan lokasi. Kode area: ${Object.entries(AREA).map(([k,A])=>`${k} = ${A.n}`).join(', ')}.`,k:['kode_part','nama_part','model','isi_standar','isi_kardus','lokasi'],c:[['M015C011','CVR ANCHOR FR BB RH','4L45W',6,6,'BOX-1A']]}
+  part:{t:'Part',d:`Menambah part baru atau mengubah nama, isi box, lokasi, dan kebutuhan delivery 1 hari (pcs). Cukup kolom kode_part dan kolom yang mau diubah. Kode area: ${Object.entries(AREA).map(([k,A])=>`${k} = ${A.n}`).join(', ')}.`,k:['kode_part','nama_part','model','isi_standar','isi_kardus','lokasi','kebutuhan_per_hari'],c:[['M015C011','CVR ANCHOR FR BB RH','4L45W',6,6,'BOX-1A',100]]}
 };
 let hasil=null;
 function uraiCsv(s){
@@ -60,7 +60,7 @@ const kepala=s=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$
 /* Periksa isi CSV tanpa mengubah data. Hasil: {jenis, ok:[...], salah:[{b:nomor baris,m:pesan}]} */
 function periksaCsv(teks){
   const R=uraiCsv(teks).map((r,i)=>({r,b:i+1})).filter(x=>x.r.some(c=>c));if(!R.length)return{galat:'File kosong.'};
-  const H=R[0].r.map(kepala),jenis=H.includes('tipe_box')?'serah':H.includes('nama_part')||H.includes('isi_standar')||H.includes('isi_kardus')||H.includes('lokasi')?'part':H.includes('box_standar')||H.includes('box_kardus')?'stok':'';
+  const H=R[0].r.map(kepala),jenis=H.includes('tipe_box')?'serah':H.includes('nama_part')||H.includes('isi_standar')||H.includes('isi_kardus')||H.includes('lokasi')||H.includes('kebutuhan_per_hari')?'part':H.includes('box_standar')||H.includes('box_kardus')?'stok':'';
   if(!jenis||!H.includes('kode_part'))return{galat:'Judul kolom tidak dikenal. Pakai file contoh supaya judulnya sama.'};
   const wajib={stok:[],serah:['tanggal','jenis','petugas','jumlah_box'],part:[]}[jenis].filter(k=>!H.includes(k));if(wajib.length)return{galat:`Kolom ${wajib.join(', ')} tidak ada.`};
   const ok=[],salah=[],ada=new Map(parts().map(p=>[p.id.toUpperCase(),p])),lihat=new Set(),butuh={},lokBaru=new Map(),iK=H.indexOf('kode_part'),iL=H.indexOf('lokasi'),pindah=new Set(iL<0?[]:R.slice(1).filter(x=>x.r[iL]).map(x=>(x.r[iK]||'').toUpperCase()));
@@ -79,6 +79,7 @@ function periksaCsv(teks){
         ok.push({t,sh,j,o,ket:g('keterangan').slice(0,120),l:{p:p.id,tipe:tp,box,sisa,isi,pcs}})}
       else{const o={};if(g('nama_part'))o.name=g('nama_part').slice(0,80);if(g('model')){o.model=MODEL.find(m=>m===g('model').toUpperCase());if(!o.model)throw`model "${g('model')}" harus ${MODEL.join(', ')}`}
         for(const[k,f]of[['isi_standar','snp'],['isi_kardus','kardus']])if(g(k)!==''){o[f]=bil(g(k),k.replace('_',' '));if(!o[f])throw'isi box minimal 1'}
+        const bt=g('kebutuhan_per_hari');if(bt!==''){if(!/^\d{1,9}([.,]\d{1,2})?$/.test(bt))throw`kebutuhan per hari "${bt}" harus angka tanpa titik ribuan`;o.butuh=Math.ceil(+bt.replace(',','.'))}
         if(!p){if(kode.length>24)throw'kode terlalu panjang';if(!o.name||!o.model||!o.snp)throw`part baru ${kode} perlu nama, model, dan isi standar`;if(!o.kardus)o.kardus=o.snp;o.lok=''}
         const m=o.model||p.model,l=g('lokasi').toUpperCase();
         if(l){if(!LOK.has(l))throw`lokasi "${l}" tidak ada di peta`;if(!bolehDi(l,m))throw`area ${AREA[LOK.get(l)].n} bukan untuk model ${m}`;const pk=parts().find(q=>q.lok===l&&q.id!==p?.id&&!pindah.has(q.id.toUpperCase()));if(pk||lokBaru.has(l))throw`lokasi ${l} sudah dipakai ${pk?pk.id:lokBaru.get(l)}`;lokBaru.set(l,kode);o.lok=l}

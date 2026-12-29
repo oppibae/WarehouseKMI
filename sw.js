@@ -1,6 +1,6 @@
 // Simpan seluruh aplikasi supaya bisa dibuka tanpa internet. Naikkan VERSI setiap kali file diubah.
 importScripts('data.js');
-const VERSI='wkmi-7';
+const VERSI='wkmi-8';
 const FILE=['./','index.html','app.css','data.js','app.js','foto.js','input.js','sinkron.js','cetak.js','mulai.js','manifest.webmanifest','icons/192.png','icons/512.png',
   'vendor/archivo.woff2','fraunces.woff2','vendor/jspdf.umd.min.js','vendor/jspdf.plugin.autotable.min.js',...KATALOG.map(p=>p.img)];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSI).then(c=>c.addAll(FILE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));

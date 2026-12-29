@@ -45,7 +45,7 @@ const angka=v=>Number.isFinite(+v)?+v:0;
 /* Data dari cadangan atau HP lain dirapikan dulu: angka harus angka, status harus dikenal. */
 const docSah=d=>d&&typeof d.no==='string'&&Object.hasOwn(JENIS,d.jenis)&&Object.hasOwn(STATUS,d.status)&&Array.isArray(d.lines);
 function rapiDoc(d){if(d.foto!==undefined){d.foto=Array.isArray(d.foto)?d.foto.filter(idFoto).slice(0,FOTO_PER_DOK):[];if(!d.foto.length)delete d.foto}d.id=String(d.id||acak());d.shift=angka(d.shift)||1;d.ts=angka(d.ts);if(d.cekTs!==undefined)d.cekTs=angka(d.cekTs);for(const l of d.lines){l.p=String(l.p);l.tipe=l.tipe==='K'?'K':'S';for(const k of['box','sisa','isi','pcs'])l[k]=angka(l[k]);for(const k of['cek','catat','fisik'])if(l[k]!==undefined)l[k]=angka(l[k]);l.isi=l.isi||1}return d}
-function rapiPart(o){for(const k of['snp','kardus'])if(o[k]!==undefined)o[k]=Math.max(1,int(o[k]));for(const k of['gr','ct','shift'])if(o[k]!==undefined)o[k]=angka(o[k]);if(o.model!==undefined&&!MODEL.includes(o.model))o.model=MODEL[0];return o}
+function rapiPart(o){for(const k of['snp','kardus'])if(o[k]!==undefined)o[k]=Math.max(1,int(o[k]));if(o.butuh!==undefined)o.butuh=int(o.butuh);for(const k of['gr','ct','shift'])if(o[k]!==undefined)o[k]=angka(o[k]);if(o.model!==undefined&&!MODEL.includes(o.model))o.model=MODEL[0];return o}
 const sah=o=>!!o&&o.v===1&&Array.isArray(o.docs)&&Array.isArray(o.baru)&&!!o.ubah&&typeof o.ubah==='object'&&o.docs.every(docSah);
 function pakai(o){S={...kosong(),...o};S.docs.forEach(rapiDoc);S.baru.forEach(rapiPart);Object.values(S.ubah).forEach(rapiPart);_p=0}
 function muat(){try{const o=JSON.parse(localStorage.getItem(KUNCI));if(sah(o)){pakai(o);return true}}catch(e){}return false}
@@ -70,6 +70,12 @@ function gerak(d,l,q=l.cek){
 const urut=()=>S.docs.filter(d=>d.status==='ok').sort((a,b)=>a.cekTs-b.cekTs);
 function stok(){const o={};for(const d of urut())for(const l of d.lines){const s=o[l.p]||(o[l.p]={S:0,K:0}),g=gerak(d,l);for(const t in g)s[t]+=g[t]}return o}
 const stokPart=(id,st=stok())=>st[id]||{S:0,K:0};
+/* Status stok: cukup untuk berapa hari delivery. Kebutuhan 1 hari (butuh, pcs) diisi per part di aplikasi, tidak ditulis di data.js. */
+const LEVEL={aman:['Aman','3 hari atau lebih','#15924a'],menipis:['Menipis','kurang dari 3 hari','#f08a00'],kritis:['Kritis','kurang dari 1 hari','#d81b1b'],kosong:['Kosong','0 pcs','#8791a5'],tanpa:['Belum diisi','tanpa kebutuhan','#fff']};
+function level(p,st){const s=stokPart(p.id,st),n=s.S+s.K,hari=p.butuh?Math.max(0,n)/p.butuh:null;return{n,hari,k:n<=0?'kosong':hari===null?'tanpa':hari<1?'kritis':hari<3?'menipis':'aman'}}
+/* Dibulatkan ke bawah supaya 2,97 hari tidak tertulis 3 hari padahal statusnya menipis. */
+const hariTxt=v=>v.hari===null?'':`${nf(Math.floor(v.hari*10)/10)} hari`;
+const badge=k=>`<span class="lv ${k}">${LEVEL[k][0]}</span>`;
 /* Stok yang sudah dipesan dokumen keluar/repacking yang belum dicek. */
 function pesan(id,t){let n=0;for(const d of S.docs)if(d.status==='tunggu'&&(d.jenis==='out'||d.jenis==='repack'))for(const l of d.lines)if(l.p===id&&l.tipe===t)n+=l.pcs;return n}
 function kartu(id){let S0=0,K0=0;const r=[];for(const d of urut())for(const l of d.lines)if(l.p===id){const g=gerak(d,l);S0+=g.S||0;K0+=g.K||0;const net=(g.S||0)+(g.K||0);r.push({d,l,masuk:net>0?net:0,keluar:net<0?-net:0,saldo:S0+K0,S:S0,K:K0})}return r}
@@ -99,7 +105,7 @@ function simulasi(){
 
 /* ---------- Tampilan ---------- */
 const VIEW={peta:'Peta',katalog:'Katalog',serah:'Serah terima',stockcard:'Stockcard',data:'Data stok',cetak:'Cetak'};
-const ui={area:'TBJ',cari:'',model:'',qk:'',f:'tunggu',sc:'M015C011',dari:'',sampai:''};
+const ui={area:'TBJ',cari:'',pm:'',ps:'',warna:'status',model:'',qk:'',f:'tunggu',sc:'M015C011',dari:'',sampai:''};
 /* Profil dipilih setiap kali aplikasi dibuka; memuat ulang halaman tidak menanyakan lagi. */
 let aktif='';const ingat=v=>{try{if(v===undefined)return sessionStorage.getItem('wkmi-profil');sessionStorage.setItem('wkmi-profil',v)}catch(e){}return aktif};
 const bisaEdit=()=>!!ORANG[aktif]?.edit;
@@ -122,12 +128,12 @@ function render(){
 /* Peta mengikuti denah: atas QC memanjang di atas, empat area lain di lorong kiri. [x,y] pojok kiri atas kotak. */
 const POS={AQC:[104,36],CF:[76,150],BOX:[76,330],BQC:[76,384],TBJ:[76,438]};
 function peta(sel,cari,cetak){
-  const st=stok(),by={};for(const p of parts())if(p.lok)by[p.lok]=p;
+  const stat=ui.warna==='status',st=stok(),by={};for(const p of parts())if(p.lok)by[p.lok]=p;
   const W=(x,y,w,hh)=>`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="#ffde59"/>`,T=(x,y,t,r)=>`<text x="${x}" y="${y}" font-size="8" fill="#b01414" text-anchor="middle"${r?` transform="rotate(${r} ${x} ${y})"`:''}>${t}</text>`;
   let g='';
   for(const a in AREA){const A=AREA[a],[x,y]=POS[a],top=a==='AQC',w=A.k*10-2,hh=A.b*14;let c='',isi=0;
-    posisi(a).forEach((lok,i)=>{const k=i%A.k,r=Math.floor(i/A.k),p=by[lok],q=p?stokPart(p.id,st):{S:0,K:0},n=q.S+q.K>0;if(n)isi++;
-      c+=`<rect x="${x+Math.floor(k/2)*20+k%2*9}" y="${y+r*14}" width="9" height="12" fill="${n?(k%2?'#0cc0df':'#ff66c4'):p?'#fff':'#e6e2d6'}"${p&&!n?` stroke="${k%2?'#0a9cb5':'#d43f9a'}"`:''}${cari&&p&&cocok(p,cari)?' style="stroke:#000;stroke-width:3"':''}><title>${lok}${p?': '+h(p.name):': belum dipakai'}</title></rect>`});
+    posisi(a).forEach((lok,i)=>{const k=i%A.k,r=Math.floor(i/A.k),p=by[lok],q=p?stokPart(p.id,st):{S:0,K:0},n=q.S+q.K>0,v=p&&stat?level(p,st):null,X=x+Math.floor(k/2)*20+k%2*9,redup=p&&!cetak&&(ui.pm&&p.model!==ui.pm||ui.ps&&level(p,st).k!==ui.ps);if(n)isi++;
+      c+=v?`<g${redup?' opacity=".18"':''}><rect x="${X}" y="${y+r*14}" width="9" height="12" fill="${LEVEL[v.k][2]}"${v.k==='tanpa'?' stroke="#17150c" stroke-width=".8"':' stroke="#fff" stroke-width=".6"'}${cari&&cocok(p,cari)?' style="stroke:#000;stroke-width:3"':''}><title>${lok}: ${h(p.name)}, ${LEVEL[v.k][0].toLowerCase()}, ${nf(v.n)} pcs${v.hari===null?'':`, cukup ${hariTxt(v)}`}</title></rect>${v.k==='kritis'?`<text x="${X+4.5}" y="${y+r*14+9.5}" font-size="10" font-weight="800" fill="#fff" text-anchor="middle" pointer-events="none">!</text>`:''}</g>`:`<rect${redup?' opacity=".18"':''} x="${x+Math.floor(k/2)*20+k%2*9}" y="${y+r*14}" width="9" height="12" fill="${n?(k%2?'#0cc0df':'#ff66c4'):p?'#fff':'#e6e2d6'}"${p&&!n?` stroke="${k%2?'#0a9cb5':'#d43f9a'}"`:''}${cari&&p&&cocok(p,cari)?' style="stroke:#000;stroke-width:3"':''}><title>${lok}${p?': '+h(p.name):': belum dipakai'}</title></rect>`});
     const [n1,n2]=A.n.split(' '),L=top?`<rect x="200" y="2" width="86" height="17" rx="2" fill="#cf1d1d"/><text x="243" y="14.5" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">${A.n}</text>`:`<rect x="2" y="${y+hh/2-16}" width="58" height="32" rx="2" fill="#cf1d1d"/><text font-size="11" font-weight="700" fill="#fff" text-anchor="middle"><tspan x="31" y="${y+hh/2-3}">${n1}</tspan><tspan x="31" y="${y+hh/2+10}">${n2}</tspan></text>`;
     g+=`<g class="ar" ${cetak?'':`data-a="area" data-id="${a}" tabindex="0" role="button" aria-pressed="${sel===a}" aria-label="Area ${A.n}, model ${dan(A.m)}, ${isi} posisi berisi"`}><rect class="hit" fill="none" ${top?`x="${x-3}" y="${y-3}" width="${w+5}" height="${hh+4}"`:`x="0" y="${y-3}" width="${x+w+3}" height="${hh+4}"`} rx="3"/>${L}${c}</g>`}
   const s=W(92,22,302,10)+W(92,22,9,110)+W(385,22,9,126)+W(180,138,214,10)+W(180,138,9,396)+W(64,140,9,394)+W(64,524,125,10)
@@ -136,24 +142,30 @@ function peta(sel,cari,cetak){
     +`<path d="M104 129H384M168 131V522" stroke="#000" stroke-width="2" stroke-dasharray="2 3" fill="none"/>`+g
     +`<text x="206" y="182" font-size="16" font-weight="800">Area finish good</text>`
     +Object.values(AREA).map((A,i)=>`<text x="206" y="${204+i*30}" font-size="11"><tspan font-weight="700">${A.n}</tspan><tspan x="206" dy="13">${dan(A.m)}</tspan></text>`).join('')
-    +`<rect x="206" y="364" width="12" height="14" fill="#ff66c4"/><rect x="218" y="364" width="12" height="14" fill="#0cc0df"/><text x="240" y="375" font-size="11">Posisi berisi box</text>
+    +(stat?Object.entries(LEVEL).map(([k,l],i)=>`<rect x="206" y="${364+i*20}" width="12" height="14" fill="${l[2]}"${k==='tanpa'?' stroke="#17150c" stroke-width=".8"':''}/>${k==='kritis'?`<text x="212" y="${375+i*20}" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">!</text>`:''}<text x="226" y="${375+i*20}" font-size="11"><tspan font-weight="700">${l[0]}</tspan> (${l[1]})</text>`).join('')+`<rect x="206" y="464" width="12" height="14" fill="#e6e2d6"/><text x="226" y="475" font-size="11">Posisi belum dipakai</text><path d="M206 491h14" stroke="#000" stroke-width="2" stroke-dasharray="2 3"/><text x="226" y="495" font-size="11">Jalur jalan kaki</text>`:`<rect x="206" y="364" width="12" height="14" fill="#ff66c4"/><rect x="218" y="364" width="12" height="14" fill="#0cc0df"/><text x="240" y="375" font-size="11">Posisi berisi box</text>
     <rect x="206.5" y="386.5" width="11" height="13" fill="#fff" stroke="#d43f9a"/><rect x="218.5" y="386.5" width="11" height="13" fill="#fff" stroke="#0a9cb5"/><text x="240" y="397" font-size="11">Ada part, stok kosong</text>
     <rect x="206" y="408" width="24" height="14" fill="#e6e2d6"/><text x="240" y="419" font-size="11">Belum dipakai</text>
-    <path d="M206 437h26" stroke="#000" stroke-width="2" stroke-dasharray="2 3"/><text x="240" y="441" font-size="11">Jalur jalan kaki</text>`;
+    <path d="M206 437h26" stroke="#000" stroke-width="2" stroke-dasharray="2 3"/><text x="240" y="441" font-size="11">Jalur jalan kaki</text>`);
   return `<svg class="map" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 396 538" ${cetak?'width="396" height="538" font-family="Arial,sans-serif"':'role="group" aria-label="Peta gudang"'}>${s}</svg>`;
 }
 const cocok=(p,q)=>{q=q.toLowerCase().trim();return !q||`${p.name} ${p.id} ${p.lok} ${namaLok(p.lok)} ${p.mat||''} ${p.note||''}`.toLowerCase().includes(q)};
 function daftarLok(){
   const st=stok(),q=ui.cari.trim(),A=AREA[ui.area];
-  const l=parts().filter(p=>q?cocok(p,q):LOK.get(p.lok)===ui.area).sort(urutLok);
-  return `<h2>${q?`${l.length} part cocok`:`Area ${A.n}`}</h2><p class="m">${q?'Kotak bergaris tebal di peta menunjukkan lokasinya.':`Model ${dan(A.m)}. ${l.length} dari ${A.k*A.b} posisi dipakai.`}</p>
-  <ul class="locs">${l.map(p=>{const s=stokPart(p.id,st),t=s.S+s.K;return `<li><button data-a="part" data-id="${h(p.id)}"><span class="loc">${h(p.lok)}</span>${foto(p,'th')}<span><b>${h(p.name)}</b><br><small>${h(p.id)}, ${h(p.model)}</small></span><span class="n"><b>${nf(t)}</b><br><small>${t?totalBox(p.id,s)+' box':'kosong'}</small></span></button></li>`}).join('')||'<li class="empty">Tidak ada part yang cocok.</li>'}</ul>`;
+  const f=q||ui.ps,hr=p=>level(p,st).hari??1e9,l=parts().filter(p=>(!ui.pm||p.model===ui.pm)&&(f?cocok(p,q)&&(!ui.ps||level(p,st).k===ui.ps):LOK.get(p.lok)===ui.area)).sort((a,b)=>ui.ps&&hr(a)-hr(b)||urutLok(a,b));
+  return `<h2>${f?`${l.length} part ${ui.ps?LEVEL[ui.ps][0].toLowerCase():'cocok'}`:`Area ${A.n}`}</h2><p class="m">${ui.ps?`Dari semua area${ui.pm?`, model ${ui.pm}`:''}. Yang paling cepat habis ada di atas.`:q?'Kotak bergaris tebal di peta menunjukkan lokasinya.':`Model ${dan(A.m)}. ${parts().filter(p=>LOK.get(p.lok)===ui.area).length} dari ${A.k*A.b} posisi dipakai.`}</p>
+  <ul class="locs">${l.map(p=>{const s=stokPart(p.id,st),t=s.S+s.K,v=level(p,st);return `<li><button data-a="part" data-id="${h(p.id)}"><span class="loc">${h(p.lok)}</span>${foto(p,'th')}<span><b>${h(p.name)}</b><br><small>${h(p.id)}, ${h(p.model)}</small></span><span class="n"><b>${nf(t)}</b><br><small>${t?totalBox(p.id,s)+' box':'0 box'}</small></span><span class="kt">${badge(v.k)} <small>${p.butuh?`${v.k==='kosong'?'':`cukup ${hariTxt(v)}, `}butuh ${nf(p.butuh)} per hari`:v.k==='tanpa'?'kebutuhan per hari':''}</small></span></button></li>`}).join('')||'<li class="empty">Tidak ada part yang cocok.</li>'}</ul>`;
+}
+function vStatus(){
+  const st=stok(),l=parts().filter(p=>!ui.pm||p.model===ui.pm),j={};for(const p of l){const k=level(p,st).k;j[k]=(j[k]||0)+1}
+  return `<div class="stt"><div class="row"><div class="chips" role="group" aria-label="Model">${['',...MODEL].map(m=>`<button data-a="pm" data-id="${m}" aria-pressed="${ui.pm===m}">${m||'Semua model'}</button>`).join('')}</div><button data-a="warna">${ui.warna==='status'?'Tampilkan isi posisi':'Tampilkan status stok'}</button></div>
+  <h2>Status stok untuk kebutuhan delivery${ui.pm?` ${ui.pm}`:''}</h2><div class="lvs">${Object.entries(LEVEL).map(([k,t])=>`<button class="${k}" data-a="ps" data-id="${k}" aria-pressed="${ui.ps===k}"><b>${j[k]||0}</b><span>${t[0]}<small>${t[1]}</small></span></button>`).join('')}</div>
+  ${parts().some(p=>p.butuh)?'':`<p class="m">Kebutuhan 1 hari belum diisi. ${bisaEdit()?'Isi lewat Data stok, Import CSV, atau tombol Ubah di setiap part.':'Datanya masuk setelah diisi dari HP petugas.'}</p>`}</div>`;
 }
 function vPeta(){
   const t=iso(),jum=j=>S.docs.filter(d=>d.status==='ok'&&d.jenis===j&&hariCek(d)===t).reduce((a,d)=>a+d.lines.reduce((x,l)=>x+l.cek,0),0),n=S.docs.filter(d=>d.status==='tunggu').length;
   return `<section class="yel"><div class="head"><div><h1>Peta gudang</h1><p>Pilih area untuk melihat part dan stoknya.</p></div>
   <div class="kpi"><div><b>${nf(jum('in'))}</b>pcs masuk hari ini</div><div><b>${nf(jum('out'))}</b>pcs keluar hari ini</div><div><b>${n}</b><a href="#serah">dokumen menunggu cek</a></div></div></div>
-  <div class="two"><div id="map">${peta(ui.area,ui.cari)}</div><div class="panel"><label style="margin-bottom:14px;display:block"><span>Cari part</span><input id="cari" type="search" placeholder="Nama, kode, atau lokasi" value="${h(ui.cari)}"></label><div id="loks">${daftarLok()}</div></div></div></section>`;
+  ${vStatus()}<div class="two"><div id="map">${peta(ui.area,ui.cari)}</div><div class="panel"><label style="margin-bottom:14px;display:block"><span>Cari part</span><input id="cari" type="search" placeholder="Nama, kode, atau lokasi" value="${h(ui.cari)}"></label><div id="loks">${daftarLok()}</div></div></div></section>`;
 }
 function isiKat(){
   const st=stok(),l=parts().filter(p=>(!ui.model||p.model===ui.model)&&cocok(p,ui.qk));
@@ -248,10 +260,10 @@ function simpanOpname(f){
 
 /* Part */
 function partDialog(id){
-  const p=part(id),s=stokPart(id),b=n=>nf(Math.ceil(n*10)/10);
+  const p=part(id),s=stokPart(id),v=level(p),b=n=>nf(Math.ceil(n*10)/10);
   buka(`<div style="display:grid;gap:14px">${p.img?`<img class="pic" src="${h(p.img)}" alt="${h(p.name)}">`:''}<div><h2>${h(p.name)}</h2><p class="m">${h(p.id)}</p></div>
   <span class="isi"><span><b>${nf(p.snp)} pcs</b>per box standar</span><span><b>${nf(p.kardus)} pcs</b>per box kardus</span></span>
-  <dl><dt>Stok</dt><dd>${nf(s.S+s.K)} pcs (${boxTxt(s.S,p.snp)} standar, ${boxTxt(s.K,p.kardus)} kardus)</dd><dt>Model</dt><dd>${h(p.model)}${p.note?' '+h(p.note):''}</dd><dt>Lokasi</dt><dd>${namaLok(p.lok)||'Belum ada'}</dd>
+  <dl><dt>Stok</dt><dd>${nf(s.S+s.K)} pcs (${boxTxt(s.S,p.snp)} standar, ${boxTxt(s.K,p.kardus)} kardus)</dd><dt>Status</dt><dd>${badge(v.k)}${v.k!=='kosong'&&v.hari!==null?` cukup ${hariTxt(v)}`:''}</dd><dt>Kebutuhan delivery</dt><dd>${p.butuh?`${nf(p.butuh)} pcs per hari, ${nf(p.butuh*3)} pcs untuk 3 hari`:'Belum diisi'}</dd><dt>Model</dt><dd>${h(p.model)}${p.note?' '+h(p.note):''}</dd><dt>Lokasi</dt><dd>${namaLok(p.lok)||'Belum ada'}</dd>
   ${p.mat?`<dt>Material</dt><dd>${h(p.mat)}</dd>`:''}${p.gr?`<dt>Berat part</dt><dd>${nf(p.gr)} gr</dd>`:''}${p.ct?`<dt>Cycle time</dt><dd>${nf(p.ct)} detik</dd>`:''}${p.shift?`<dt>Target 1 shift</dt><dd>${nf(p.shift)} pcs, butuh ${b(p.shift/p.snp)} box standar</dd>`:''}</dl>
   <div class="acts"><button data-a="tutup">Tutup</button>${bisaEdit()?`<button data-a="edit" data-id="${h(id)}">Ubah</button>`:''}<button class="go" data-a="kesc" data-id="${h(id)}">Lihat stockcard</button></div></div>`);
 }
@@ -263,13 +275,14 @@ function editDialog(id){
   buka(`<form id="fp" data-id="${h(id)}"><h2>${id?'Ubah part':'Tambah part'}</h2><label><span>Nama part</span><input name="name" required maxlength="80" value="${h(p.name)}"></label>
   <div class="f2"><label><span>Kode part</span><input name="id" required maxlength="24" value="${h(p.id)}"${id?' readonly':''}></label><label><span>Model</span><select name="model">${opsi(MODEL.map(m=>[m,m]),p.model)}</select></label>
   <label><span>Isi box standar (pcs)</span><input name="snp" type="number" min="1" step="1" required value="${p.snp}"></label><label><span>Isi box kardus (pcs)</span><input name="kardus" type="number" min="1" step="1" required value="${p.kardus}"></label></div>
+  <label><span>Kebutuhan delivery 1 hari (pcs, boleh kosong)</span><input name="butuh" type="number" inputmode="numeric" min="0" step="1" value="${p.butuh||''}"></label>
   <label><span>Lokasi</span><select name="lok">${opsiLok(p,p.model)}</select></label><label><span>Ganti foto</span><input name="foto" type="file" accept="image/*"></label>
   <p class="warn" id="perr" role="alert"></p><div class="acts"><button type="button" data-a="tutup">Tutup</button><button class="go">Simpan</button></div></form>`);
 }
 function simpanPart(f){
   const v=f.elements,id=f.dataset.id||v.id.value.trim().toUpperCase(),e=m=>{$('#perr').textContent=m};
   if(!f.dataset.id&&parts().some(p=>p.id===id))return e('Kode ini sudah ada di katalog.');
-  const o={name:v.name.value.trim(),model:v.model.value,snp:int(v.snp.value),kardus:int(v.kardus.value),lok:v.lok.value};if(fotoBaru)o.img=fotoBaru;
+  const o={name:v.name.value.trim(),model:v.model.value,snp:int(v.snp.value),kardus:int(v.kardus.value),lok:v.lok.value};if(int(v.butuh.value)!==(id&&parts().find(p=>p.id===id)?.butuh||0))o.butuh=int(v.butuh.value);if(fotoBaru)o.img=fotoBaru;
   if(!o.name||!id)return e('Nama dan kode harus diisi.');
   simpanBagian(id,o);lapor();tutup();render();toast('Part disimpan');
 }
@@ -311,7 +324,7 @@ const UBAH=new Set(['edit','jenis','tambahline','hapusline','cek','tolak','batal
 const boleh=()=>bisaEdit()||(toast('Profil ini hanya bisa melihat dan mencetak.'),false);
 const A={
   masuk,ganti:()=>{aktif='';ingat('');render();scrollTo(0,0)},
-  area:id=>{ui.area=id;ui.cari='';render()},part:partDialog,edit:editDialog,tutup,model:id=>{ui.model=id;render()},
+  area:id=>{ui.area=id;ui.cari=ui.ps='';render()},pm:id=>{ui.pm=id;render()},ps:id=>{ui.ps=ui.ps===id?'':id;if(ui.ps)ui.warna='status';render()},warna:()=>{ui.warna=ui.warna==='status'?'posisi':'status';render()},part:partDialog,edit:editDialog,tutup,model:id=>{ui.model=id;render()},
   kesc:id=>{tutup();ui.sc=id;ui.dari=ui.sampai='';if(view()==='stockcard')render();else location.hash='stockcard'},
   f:id=>{ui.f=id;render()},jenis:id=>{draf().jenis=id;simpan();render()},tambahline:()=>{draf().lines.push(barisBaru());simpan();render();$$('.line select[name=p]').at(-1)?.focus()},hapusline:i=>{draf().lines.splice(+i,1);simpan();render()},
   cek:cekDialog,tolak:()=>putus(false),batal:no=>tanya('Batalkan dokumen?',`${no} ditandai dibatalkan. Stok tidak berubah karena belum dicek.`,'Batalkan dokumen',()=>{const d=S.docs.find(x=>x.no===no);if(d?.status==='tunggu'){d.status='batal';kotor(d);lapor()}render()}),
