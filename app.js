@@ -44,7 +44,7 @@ const acak=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,10
 const angka=v=>Number.isFinite(+v)?+v:0;
 /* Data dari cadangan atau HP lain dirapikan dulu: angka harus angka, status harus dikenal. */
 const docSah=d=>d&&typeof d.no==='string'&&Object.hasOwn(JENIS,d.jenis)&&Object.hasOwn(STATUS,d.status)&&Array.isArray(d.lines);
-function rapiDoc(d){d.id=String(d.id||acak());d.shift=angka(d.shift)||1;d.ts=angka(d.ts);if(d.cekTs!==undefined)d.cekTs=angka(d.cekTs);for(const l of d.lines){l.p=String(l.p);l.tipe=l.tipe==='K'?'K':'S';for(const k of['box','sisa','isi','pcs'])l[k]=angka(l[k]);for(const k of['cek','catat','fisik'])if(l[k]!==undefined)l[k]=angka(l[k]);l.isi=l.isi||1}return d}
+function rapiDoc(d){if(d.foto!==undefined){d.foto=Array.isArray(d.foto)?d.foto.filter(idFoto).slice(0,FOTO_PER_DOK):[];if(!d.foto.length)delete d.foto}d.id=String(d.id||acak());d.shift=angka(d.shift)||1;d.ts=angka(d.ts);if(d.cekTs!==undefined)d.cekTs=angka(d.cekTs);for(const l of d.lines){l.p=String(l.p);l.tipe=l.tipe==='K'?'K':'S';for(const k of['box','sisa','isi','pcs'])l[k]=angka(l[k]);for(const k of['cek','catat','fisik'])if(l[k]!==undefined)l[k]=angka(l[k]);l.isi=l.isi||1}return d}
 function rapiPart(o){for(const k of['snp','kardus'])if(o[k]!==undefined)o[k]=Math.max(1,int(o[k]));for(const k of['gr','ct','shift'])if(o[k]!==undefined)o[k]=angka(o[k]);if(o.model!==undefined&&!MODEL.includes(o.model))o.model=MODEL[0];return o}
 const sah=o=>!!o&&o.v===1&&Array.isArray(o.docs)&&Array.isArray(o.baru)&&!!o.ubah&&typeof o.ubah==='object'&&o.docs.every(docSah);
 function pakai(o){S={...kosong(),...o};S.docs.forEach(rapiDoc);S.baru.forEach(rapiPart);Object.values(S.ubah).forEach(rapiPart);_p=0}
@@ -181,32 +181,33 @@ function vSerah(){
   <div class="g"><label><span>${d.jenis==='repack'?'Dari':'Jenis box'}</span><select name="tipe">${opsi(Object.entries(TIPE),l.tipe)}</select></label><label><span>Jumlah box</span><input name="box" type="number" inputmode="numeric" min="0" step="1" value="${h(l.box)}"></label><label><span>Sisa pcs</span><input name="sisa" type="number" inputmode="numeric" min="0" step="1" value="${h(l.sisa)}"></label></div>
   <div class="foot"><span class="m info">${infoLine(l,d.jenis)}</span>${d.lines.length>1?`<button type="button" data-a="hapusline" data-id="${i}">Hapus</button>`:''}</div></div>`).join('')}
   <button type="button" data-a="tambahline">Tambah part</button>
-  <label><span>Keterangan (boleh kosong)</span><input name="ket" value="${h(d.ket)}" maxlength="120"></label><p class="warn" id="err" role="alert"></p><button class="go">Kirim untuk dicek ${PPIC}</button></form></div>
+  <label><span>Keterangan (boleh kosong)</span><input name="ket" value="${h(d.ket)}" maxlength="120"></label><div class="fw"><b>Foto barang (boleh kosong)</b><small>Dari kamera atau galeri, paling banyak ${FOTO_PER_DOK} foto.</small><div id="fdraf">${vFotoDraf()}</div></div><p class="warn" id="err" role="alert"></p><button class="go">Kirim untuk dicek ${PPIC}</button></form></div>
   <div>${kepala}
   ${ui.f==='tunggu'&&n&&aktif!==PPIC?`<p class="m" style="margin-bottom:10px">Pengecekan dilakukan dari profil ${PPIC}.</p>`:''}
   ${isi}</div></div></section>`;
 }
 function vDoc(d){
   return `<article class="doc"><div class="top"><b>${h(d.no)}</b><span class="st ${d.status}">${STATUS[d.status]}</span></div><p class="m">${JENIS[d.jenis]} oleh ${h(d.petugas)}, ${tgl(d.tgl)} shift ${h(d.shift)}${d.ket?', '+h(d.ket):''}</p>
-  <ul>${d.lines.map(l=>{const p=part(l.p),b=d.status==='ok'&&l.cek!==l.pcs;return `<li><span>${h(p.name)} <small>${h(l.p)}, ${TIPE[l.tipe].toLowerCase()}</small>${b?`<br><span class="warn">Selisih ${l.cek>l.pcs?'+':''}${nf(l.cek-l.pcs)} pcs</span>`:''}</span><span class="n"><b>${nf(d.status==='ok'?l.cek:l.pcs)} pcs</b><br><small>${boxTxt(d.status==='ok'?l.cek:l.pcs,l.isi)}</small></span></li>`}).join('')}</ul>
+  <ul>${d.lines.map(l=>{const p=part(l.p),b=d.status==='ok'&&l.cek!==l.pcs;return `<li><span>${h(p.name)} <small>${h(l.p)}, ${TIPE[l.tipe].toLowerCase()}</small>${b?`<br><span class="warn">Selisih ${l.cek>l.pcs?'+':''}${nf(l.cek-l.pcs)} pcs</span>`:''}</span><span class="n"><b>${nf(d.status==='ok'?l.cek:l.pcs)} pcs</b><br><small>${boxTxt(d.status==='ok'?l.cek:l.pcs,l.isi)}</small></span></li>`}).join('')}</ul>${vFoto(d)}
   ${d.cekOleh?`<p class="m">${d.status==='ok'?'Dicek':'Ditolak'} ${h(d.cekOleh)}, ${new Date(d.cekTs).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}${d.cekKet?`. ${h(d.cekKet)}`:''}</p>`:''}
   <div class="row">${d.status==='tunggu'&&bisaEdit()?(aktif===PPIC?`<button class="go" data-a="cek" data-id="${h(d.no)}">Cek barang</button>`:`<button data-a="batal" data-id="${h(d.no)}">Batalkan</button>`):''}<button data-a="cdoc" data-id="${h(d.no)}">Cetak bukti</button></div></article>`;
 }
 function kirim(){
   const d=draf(),e=m=>{$('#err').textContent=m},t=d.tgl||iso(),butuh={};
-  const L=d.lines.filter(l=>l.p||l.box||l.sisa);
+  const L=d.lines.filter(l=>l.p||l.box||l.sisa),foto=(d.foto||[]).filter(id=>FOTO.has(id));
+  if(fotoSibuk)return e('Foto masih diproses. Tunggu sebentar.');
   if(!L.length)return e('Isi minimal satu part.');
   if(t>iso())return e('Tanggal tidak boleh melewati hari ini.');
   for(const l of L){if(!l.p)return e('Ada baris yang belum dipilih partnya.');const p=part(l.p),n=pcsLine(l);if(!n)return e(`Isi jumlah box atau sisa untuk ${p.name}.`);
     if(int(l.sisa)>=isiBox(p,l.tipe))return e(`Sisa ${p.name} harus di bawah isi satu box (${isiBox(p,l.tipe)} pcs). Tambahkan ke jumlah box.`);
     if(d.jenis!=='in'){const k=l.p+'|'+l.tipe;butuh[k]=(butuh[k]||0)+n;const a=stokPart(l.p)[l.tipe]-pesan(l.p,l.tipe);if(butuh[k]>a)return e(`Stok ${p.name} di ${TIPE[l.tipe].toLowerCase()} hanya ${nf(a)} pcs, diminta ${nf(butuh[k])} pcs.`)}}
   const no=nomor(d.jenis,t,d.petugas);
-  S.docs.push({id:acak(),k:1,no,tgl:t,shift:+d.shift,jenis:d.jenis,petugas:d.petugas,ket:d.ket.trim(),ts:Date.now(),status:'tunggu',lines:L.map(l=>({p:l.p,tipe:l.tipe,box:int(l.box),sisa:int(l.sisa),isi:isiBox(part(l.p),l.tipe),pcs:pcsLine(l)}))});
-  S.draft=null;ui.f='tunggu';lapor();render();toast(`${no} dikirim ke ${PPIC}`);
+  S.docs.push({id:acak(),k:1,no,tgl:t,shift:+d.shift,jenis:d.jenis,petugas:d.petugas,ket:d.ket.trim(),ts:Date.now(),status:'tunggu',...(foto.length?{foto}:{}),lines:L.map(l=>({p:l.p,tipe:l.tipe,box:int(l.box),sisa:int(l.sisa),isi:isiBox(part(l.p),l.tipe),pcs:pcsLine(l)}))});
+  foto.forEach(kotorPart);S.draft=null;ui.f='tunggu';lapor();render();toast(`${no} dikirim ke ${PPIC}`);
 }
 function cekDialog(no){
   const d=S.docs.find(x=>x.no===no);
-  buka(`<form id="fc" data-no="${h(no)}"><div><h2>Cek ${h(no)}</h2><p class="m">${JENIS[d.jenis]} oleh ${h(d.petugas)}. Hitung barang, lalu ubah angkanya kalau tidak sama.</p></div>
+  buka(`<form id="fc" data-no="${h(no)}"><div><h2>Cek ${h(no)}</h2><p class="m">${JENIS[d.jenis]} oleh ${h(d.petugas)}. Hitung barang, lalu ubah angkanya kalau tidak sama.</p></div>${vFoto(d)}
   ${d.lines.map((l,i)=>{const p=part(l.p);return `<div class="line" data-i="${i}"><div class="row" style="flex-wrap:nowrap">${foto(p,'th')}<div><b>${h(p.name)}</b><br><small>${h(l.p)}, lokasi ${h(p.lok)}, ${TIPE[l.tipe].toLowerCase()} isi ${l.isi}</small></div></div><div class="f2"><label><span>Box dihitung</span><input name="box" type="number" inputmode="numeric" min="0" step="1" value="${l.box}" required></label><label><span>Sisa pcs</span><input name="sisa" type="number" inputmode="numeric" min="0" step="1" value="${l.sisa}"></label></div><span class="m info">Dilaporkan ${nf(l.pcs)} pcs, dihitung ${nf(l.pcs)} pcs</span></div>`}).join('')}
   <label><span>Catatan cek</span><input name="ket" maxlength="120" placeholder="Wajib diisi kalau ada selisih atau ditolak"></label><p class="warn" id="cerr" role="alert"></p>
   <div class="acts"><button type="button" data-a="tutup">Tutup</button><button type="button" class="bad" data-a="tolak">Tolak</button><button class="go">Terima dan catat stok</button></div></form>`);
@@ -273,7 +274,16 @@ function simpanPart(f){
   simpanBagian(id,o);lapor();tutup();render();toast('Part disimpan');
 }
 function simpanBagian(id,o){if(parts().some(p=>p.id===id))S.ubah[id]={...S.ubah[id],...o};else S.baru.push({id,note:'',mat:'',img:'',...o});kotorPart(id);_p=0}
-async function bacaFoto(file){const u=URL.createObjectURL(file);try{const i=new Image();i.src=u;await i.decode();const k=Math.min(1,400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);let q=.8,o;do{o=c.toDataURL('image/jpeg',q);q-=.12}while(o.length>42000&&q>.1);if(o.length>42000)throw Error('foto terlalu besar');return o}finally{URL.revokeObjectURL(u)}}
+/* Kecilkan gambar jadi JPEG: coba ukuran dan mutu makin rendah sampai panjang teksnya di bawah batas. */
+async function kecilkan(file,ukuran,batas){
+  const u=URL.createObjectURL(file);
+  try{const i=new Image();i.src=u;await i.decode();
+    for(const m of ukuran){const k=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.width*k));c.height=Math.max(1,Math.round(i.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);
+      for(let q=.8;q>.35;q-=.1){const o=c.toDataURL('image/jpeg',q);if(o.length<=batas)return o}}
+    throw Error('foto terlalu besar')}
+  finally{URL.revokeObjectURL(u)}
+}
+const bacaFoto=f=>kecilkan(f,[400,300,200],42000);
 
 /* Cetak dan data */
 function vCetak(){
@@ -308,7 +318,7 @@ const A={
   opname,ya:()=>{const f=_ya;tutup();f()},
   mulai:()=>tanya('Kosongkan stok?','Semua dokumen dan stok dihapus. Katalog, isi box, foto, dan lokasi tetap ada. Unduh cadangan dulu kalau datanya masih dipakai.','Kosongkan',()=>gantiSemua(()=>{S.docs=[];S.sim=false;S.draft=null;S.hitung={}},'Stok kosong. Isi stok awal di menu Data stok.')),
   contoh:()=>tanya('Isi data simulasi?','Dokumen dan stok sekarang diganti dengan data contoh.','Ganti',()=>gantiSemua(simulasi,'Data simulasi dimuat')),
-  backup:()=>unduh(`warehouse-kmi-${iso()}.json`,JSON.stringify({...S,net:null}),'application/json'),restore:()=>$('#fr').click()
+  backup:()=>unduh(`warehouse-kmi-${iso()}.json`,JSON.stringify({...S,net:null,gambar:Object.fromEntries(FOTO)}),'application/json'),restore:()=>$('#fr').click()
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a]&&(!UBAH.has(b.dataset.a)||boleh()))A[b.dataset.a](b.dataset.id)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('g[data-a]')){e.preventDefault();const id=e.target.dataset.id;A.area(id);$(`g[data-id="${id}"]`)?.focus()}});
@@ -327,7 +337,7 @@ document.addEventListener('change',async e=>{const t=e.target;
   else if(t.name==='model'&&t.closest('#fp')){const f=t.form,id=f.dataset.id;f.elements.lok.innerHTML=opsiLok(id?part(id):{id:'',lok:''},t.value)}
   else if(t.name==='foto'&&t.files[0]){try{fotoBaru=await bacaFoto(t.files[0])}catch(x){t.value='';$('#perr').textContent='Foto tidak bisa dibaca. Pakai JPG atau PNG.'}}
   else if(t.id==='fcsv'&&t.files[0]){const f=t.files[0];await bacaCsv(f);t.value=''}
-  else if(t.id==='fr'&&t.files[0]){const s=await t.files[0].text();t.value='';let o;try{o=JSON.parse(s)}catch(x){}if(!sah(o))return toast('File ini bukan cadangan Warehouse KMI.');tanya('Pulihkan cadangan?',`Data${S.net?' di semua HP yang tersambung':' di perangkat ini'} diganti dengan isi cadangan (${o.docs.length} dokumen).`,'Pulihkan',()=>gantiSemua(()=>{const{net,user}=S;pakai(o);S.net=net;S.user=user;S.docs.forEach(kotor);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah)])kotorPart(id)},'Cadangan dipulihkan'))}
+  else if(t.id==='fr'&&t.files[0]){const s=await t.files[0].text();t.value='';let o;try{o=JSON.parse(s)}catch(x){}if(!sah(o))return toast('File ini bukan cadangan Warehouse KMI.');tanya('Pulihkan cadangan?',`Data${S.net?' di semua HP yang tersambung':' di perangkat ini'} diganti dengan isi cadangan (${o.docs.length} dokumen).`,'Pulihkan',()=>gantiSemua(()=>{const{net,user}=S;pakai(o);S.net=net;S.user=user;delete S.gambar;for(const id in o.gambar||{})terimaFoto({id,data:o.gambar[id]});S.docs.forEach(kotor);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah)])kotorPart(id)},'Cadangan dipulihkan'))}
 });
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 addEventListener('storage',e=>{if(e.key===KUNCI&&!dlg.open){muat();S.user=aktif||S.user;render()}});

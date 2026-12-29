@@ -8,6 +8,7 @@ function lembar(d){
   return `<article class="sheet"><div class="sh"><div><div class="co">${PT}, Warehouse KMI</div><h2>${h(d.t)}</h2></div>${d.img?`<img src="${h(d.img)}" alt="">`:''}</div>
   <div class="kv">${d.kv.map(([k,v])=>`<div><span>${h(k)}</span><b>: ${h(v)}</b></div>`).join('')}</div>${d.svg||''}
   <table><colgroup>${d.w.map(w=>`<col style="width:${w/1.9}%">`).join('')}</colgroup><thead><tr>${d.head.map(x=>`<th>${h(x)}</th>`).join('')}</tr></thead><tbody>${d.rows.map(r=>`<tr>${r.map((x,i)=>`<td${d.num?.includes(i)?' class="n"':''}>${c(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+  ${d.foto?.length?`<div class="fp">${d.foto.map(u=>`<img src="${h(u)}" alt="Foto barang">`).join('')}</div>`:''}
   ${d.sign?`<div class="sg">${d.sign.map(([j,n])=>`<div><p>${h(j)}</p><b>${h(n)||'&nbsp;'}</b></div>`).join('')}</div>`:''}</article>`;
 }
 function pratinjau(judul,docs,nama){
@@ -38,7 +39,7 @@ function docBukti(d){
   return{t:'Bukti serah terima material',kv:[['No dokumen',d.no],['Jenis',JENIS[d.jenis]],['Tanggal',tgl(d.tgl)],['Shift',d.shift],['Petugas',d.petugas],['Status',STATUS[d.status]],['Keterangan',d.ket||'-'],['Catatan cek',d.cekKet||'-']],
     head:['No','Kode part','Nama part','Model','Lokasi','Jenis box','Isi/box','Box','Sisa','Total (pcs)','Dicek (pcs)'],w:[8,23,45,15,14,20,13,11,11,15,15],num:[6,7,8,9,10],
     rows:pad(d.lines.map((l,i)=>{const p=part(l.p);return[i+1,l.p,p.name,p.model,p.lok,TIPE[l.tipe]+(d.jenis==='repack'?` ke ${l.tipe==='S'?'kardus':'standar'}`:''),l.isi,l.box,l.sisa,nf(l.pcs),ok?nf(l.cek):'']}),8,11),
-    sign:[['Yang menyerahkan',d.petugas],['PPIC Warehouse, dicek',PPIC]]};
+    foto:fotoDoc(d),sign:[['Yang menyerahkan',d.petugas],['PPIC Warehouse, dicek',PPIC]]};
 }
 const pilih=id=>{const m=$('#'+id).value;return[m,parts().filter(p=>!m||p.model===m)]};
 Object.assign(A,{
@@ -82,7 +83,9 @@ async function buatPdf(docs){
       styles:{fontSize:7.5,cellPadding:1.1,lineColor:0,lineWidth:.15,textColor:0,minCellHeight:adaPic?13:6.6,valign:'middle'},headStyles:{fillColor:[255,222,89],textColor:0,halign:'center',minCellHeight:8},
       columnStyles:Object.fromEntries(d.w.map((w,i)=>[i,{cellWidth:w,halign:d.num?.includes(i)?'right':'left'}])),
       didDrawCell:c=>{const p=c.section==='body'&&c.cell.raw?.pic;if(p&&pics[p])pdf.addImage(...muatDlm(pics[p],c.cell.x+1,c.cell.y+.7,c.cell.width-2,c.cell.height-1.4),p)}});
-    if(d.sign){let s=pdf.lastAutoTable.finalY+6;if(s+32>285){pdf.addPage();s=14}d.sign.forEach(([j,nm],i)=>{const x=200-42*(d.sign.length-i);pdf.setLineWidth(.2).rect(x,s,42,30).line(x,s+6,x+42,s+6);pdf.setFontSize(8).setFont('helvetica','normal').text(j,x+21,s+4,{align:'center'});pdf.setFont('helvetica','bold').text(nm,x+21,s+28,{align:'center'})})}
+    let bawah=pdf.lastAutoTable.finalY;
+    if(d.foto?.length){if(bawah+56>285){pdf.addPage();bawah=8}for(const[i,u]of d.foto.entries()){const g=await gambar(u);if(g)pdf.addImage(...muatDlm(g,10+i*64,bawah+5,60,46));else gagal++}bawah+=51}
+    if(d.sign){let s=bawah+6;if(s+32>285){pdf.addPage();s=14}d.sign.forEach(([j,nm],i)=>{const x=200-42*(d.sign.length-i);pdf.setLineWidth(.2).rect(x,s,42,30).line(x,s+6,x+42,s+6);pdf.setFontSize(8).setFont('helvetica','normal').text(j,x+21,s+4,{align:'center'});pdf.setFont('helvetica','bold').text(nm,x+21,s+28,{align:'center'})})}
   }
   const N=pdf.getNumberOfPages();for(let i=1;i<=N;i++)pdf.setPage(i).setFont('helvetica','normal').setFontSize(7.5).text(`Halaman ${i} dari ${N}`,200,291,{align:'right'});
   return{blob:pdf.output('blob'),gagal};
