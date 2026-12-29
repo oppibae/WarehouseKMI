@@ -1,8 +1,28 @@
 'use strict';
 /* ---------- Aturan gudang ---------- */
 const MODEL=['4L45W','5H45','5J45'];
-const AREA={1:{m:['5H45','5J45'],k:6,b:6},2:{m:['5H45','5J45'],k:6,b:6},3:{m:['5H45','5J45'],k:6,b:6},4:{m:['4L45W'],k:4,b:4},5:{m:['4L45W'],k:6,b:4},6:{m:['4L45W'],k:2,b:4}};
-const PETUGAS=['EDY','HILDAN','REPACKING'],PPIC='ARROFI';
+/* Area sesuai denah: n nama, m model yang boleh, k jumlah kolom, b jumlah baris. Posisi ditulis KODE-barisKolom, misalnya TBJ-3A. */
+const AREA={
+  TBJ:{n:'Lorong TBJ',m:['5H45','5J45'],k:8,b:6},
+  BQC:{n:'Belakang QC',m:['4L45W','5J45'],k:8,b:3},
+  BOX:{n:'Lorong box',m:['4L45W'],k:8,b:3},
+  CF:{n:'Atas CF',m:['5H45','5J45','4L45W'],k:8,b:12},
+  AQC:{n:'Atas QC',m:['5H45','5J45','4L45W'],k:28,b:6}
+};
+const kolom=k=>k<26?String.fromCharCode(65+k):'A'+String.fromCharCode(39+k);
+const posisi=a=>{const o=[];for(let r=1;r<=AREA[a].b;r++)for(let k=0;k<AREA[a].k;k++)o.push(`${a}-${r}${kolom(k)}`);return o};
+const LOK=new Map(Object.keys(AREA).flatMap(a=>posisi(a).map(l=>[l,a])));
+const namaLok=l=>LOK.has(l)?`${AREA[LOK.get(l)].n}, posisi ${l}`:'';
+const dan=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' dan '+l.at(-1);
+const urutLok=(a,b)=>(a.lok||'~').localeCompare(b.lok||'~','id',{numeric:true});
+/* Profil di layar awal. edit: boleh mengubah data; yang lain hanya melihat dan mencetak. Hanya PPIC yang mengecek serah terima. */
+const PPIC='ARROFI';
+const ORANG={
+  ARROFI:{j:'Staff PPIC',edit:true,w:'#1f4a3a'},EDY:{j:'Serah terima',edit:true,w:'#9a3412'},HILDAN:{j:'Serah terima',edit:true,w:'#1d4ed8'},
+  FAISAL:{j:'Preparation delivery',w:'#6d28d9'},DEDEN:{j:'Preparation delivery',w:'#0f766e'},RIZKY:{j:'Preparation delivery',w:'#b45309'},REGA:{j:'Preparation delivery',w:'#be123c'}
+};
+const EDITOR=Object.keys(ORANG).filter(n=>ORANG[n].edit);
+const PETUGAS=['EDY','HILDAN','REPACKING']; // nama yang bisa ditulis sebagai petugas di dokumen serah terima
 const JENIS={in:'Masuk gudang',out:'Keluar gudang',repack:'Repacking',adj:'Stok opname'};
 const TIPE={S:'Box standar',K:'Box kardus'};
 const STATUS={tunggu:'Menunggu cek',ok:'Sudah dicek',tolak:'Ditolak',batal:'Dibatalkan'};
@@ -18,7 +38,7 @@ const int=v=>Math.max(0,Math.floor(Number(v)||0));
 let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3500)};
 
 /* ---------- Data ---------- */
-const kosong=()=>({v:1,user:'EDY',ubah:{},baru:[],docs:[],sim:false,draft:null,hitung:{},ubahKotor:{},net:null});
+const kosong=()=>({v:1,user:'',ubah:{},baru:[],docs:[],sim:false,draft:null,hitung:{},ubahKotor:{},net:null});
 let S=kosong(),gagalSimpan=false;
 const acak=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const angka=v=>Number.isFinite(+v)?+v:0;
@@ -33,7 +53,10 @@ function simpan(){_p=0;try{localStorage.setItem(KUNCI,JSON.stringify(S));gagalSi
 /* Tandai berubah supaya dikirim ke HP lain. */
 const kotor=d=>{d.k=(d.k||0)+1;return d},kotorPart=id=>{S.ubahKotor[id]=(S.ubahKotor[id]||0)+1};
 const lapor=()=>{simpan();self.sinkron?.()};
-let _p=0;const parts=()=>_p||(_p=[...KATALOG,...S.baru].map(p=>({kardus:p.snp,...p,...S.ubah[p.id]})));
+/* Posisi dari denah lama (area 1-6) atau di area yang bukan untuk modelnya diganti posisi bawaan katalog. */
+const bolehDi=(l,m)=>LOK.has(l)&&AREA[LOK.get(l)].m.includes(m);
+function lokasiSah(p,bawaan){if(p.lok&&!bolehDi(p.lok,p.model))p.lok=bolehDi(bawaan,p.model)?bawaan:'';return p}
+let _p=0;const parts=()=>_p||(_p=[...KATALOG,...S.baru].map(p=>lokasiSah({kardus:p.snp,...p,...S.ubah[p.id]},p.lok)));
 const part=id=>parts().find(p=>p.id===id)||{id,name:'(part dihapus)',model:'',snp:1,kardus:1,lok:'',img:''};
 const isiBox=(p,t)=>t==='K'?p.kardus:p.snp;
 const boxTxt=(pcs,isi)=>{const b=Math.floor(pcs/isi),s=pcs%isi;return `${nf(b)} box${s?` + ${nf(s)} pcs`:''}`};
@@ -76,49 +99,54 @@ function simulasi(){
 
 /* ---------- Tampilan ---------- */
 const VIEW={peta:'Peta',katalog:'Katalog',serah:'Serah terima',stockcard:'Stockcard',data:'Data stok',cetak:'Cetak'};
-const ui={area:1,cari:'',model:'',qk:'',f:'tunggu',sc:'M015C011',dari:'',sampai:''};
+const ui={area:'TBJ',cari:'',model:'',qk:'',f:'tunggu',sc:'M015C011',dari:'',sampai:''};
+/* Profil dipilih setiap kali aplikasi dibuka; memuat ulang halaman tidak menanyakan lagi. */
+let aktif='';const ingat=v=>{try{if(v===undefined)return sessionStorage.getItem('wkmi-profil');sessionStorage.setItem('wkmi-profil',v)}catch(e){}return aktif};
+const bisaEdit=()=>!!ORANG[aktif]?.edit;
+function masuk(n){if(!Object.hasOwn(ORANG,n))return;aktif=n;ingat(n);S.user=n;if(PETUGAS.includes(n))draf().petugas=n;ui.d=bisaEdit()?'hitung':'net';simpan();render();scrollTo(0,0)}
+function vMasuk(){return `<div class="mk"><p class="mkb"><img src="icons/192.png" alt="" width="36" height="36">WAREHOUSE KMI</p><h1>Siapa yang sedang bertugas?</h1><p>Pilih profilmu untuk masuk ke gudang.</p><ul>${Object.entries(ORANG).map(([n,o])=>`<li><button data-a="masuk" data-id="${n}"><span class="av" style="--w:${o.w}">${o.i||n.slice(0,2)}${o.edit?'<i>EDIT</i>':''}</span><b>${n}</b><small>${o.j}</small></button></li>`).join('')}</ul></div>`}
 const view=()=>VIEW[location.hash.slice(1)]?location.hash.slice(1):'peta';
 const foto=(p,c='')=>p.img?`<img class="${c}" src="${h(p.img)}" alt="${h(p.name)}" loading="lazy">`:`<span class="noimg ${c}">Tanpa foto</span>`;
 const opsiPart=v=>MODEL.map(m=>`<optgroup label="${m}">${parts().filter(p=>p.model===m).map(p=>`<option value="${h(p.id)}"${p.id===v?' selected':''}>${h(p.name)} (${h(p.id)})</option>`).join('')}</optgroup>`).join('');
 const opsi=(o,v)=>o.map(([k,t])=>`<option value="${h(k)}"${String(k)===String(v)?' selected':''}>${h(t)}</option>`).join('');
 
 function render(){
-  _p=0;const v=view(),n=S.docs.filter(d=>d.status==='tunggu').length;
-  $('#nav').innerHTML=Object.entries(VIEW).map(([k,t])=>`<a href="#${k}"${k===v?' aria-current="page"':''}>${t}${k==='serah'&&n?`<i aria-label="${n} menunggu cek">${n}</i>`:''}</a>`).join('');
-  $('#user').innerHTML=opsi([...PETUGAS.map(x=>[x,x]),[PPIC,PPIC+' (PPIC)']],S.user);
-  $('#sim').hidden=!S.sim;$('#sim').innerHTML='Stok dan dokumen di sini contoh simulasi. <button data-a="mulai">Mulai dari kosong</button>';self.tampilNet?.();
+  _p=0;document.body.classList.toggle('pilih',!aktif);if(!aktif){$('#main').innerHTML=vMasuk();return}
+  const v=view(),n=S.docs.filter(d=>d.status==='tunggu').length;
+  $('#nav').innerHTML=Object.entries(VIEW).map(([k,t])=>`<a href="#${k}"${k===v?' aria-current="page"':''}>${k==='data'&&!bisaEdit()?'Sambungan':t}${k==='serah'&&n?`<i aria-label="${n} menunggu cek">${n}</i>`:''}</a>`).join('');
+  $('#user').innerHTML=`<span class="av" style="--w:${ORANG[aktif].w}">${ORANG[aktif].i||aktif.slice(0,2)}</span><span>${aktif}<small>Ganti profil</small></span>`;
+  $('#sim').hidden=!S.sim;$('#sim').innerHTML='Stok dan dokumen di sini contoh simulasi.'+(bisaEdit()?' <button data-a="mulai">Mulai dari kosong</button>':'');self.tampilNet?.();
   $('#main').innerHTML={peta:vPeta,katalog:vKatalog,serah:vSerah,stockcard:vKartu,data:vData,cetak:vCetak}[v]();
 }
 
-/* Peta mengikuti gambar denah: area 1-3 memanjang di kiri, area 4-6 di atas. */
-const POS={4:[58,40],5:[152,40],6:[290,40],3:[40,166],2:[40,310],1:[40,454]};
+/* Peta mengikuti denah: atas QC memanjang di atas, empat area lain di lorong kiri. [x,y] pojok kiri atas kotak. */
+const POS={AQC:[104,36],CF:[76,150],BOX:[76,330],BQC:[76,384],TBJ:[76,438]};
 function peta(sel,cari,cetak){
   const st=stok(),by={};for(const p of parts())if(p.lok)by[p.lok]=p;
-  const W=(x,y,w,hh)=>`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="#fff"/>`,T=(x,y,t,r)=>`<text x="${x}" y="${y}" font-size="8" fill="#b01414" text-anchor="middle"${r?` transform="rotate(${r} ${x} ${y})"`:''}>${t}</text>`;
-  let s=W(46,6,308,12)+W(46,6,10,116)+W(338,6,16,146)+W(196,142,158,10)+W(196,142,12,444)+W(20,148,14,438)+W(20,574,188,12)
-    +`<rect x="6" y="122" width="50" height="24" fill="#fff"/><text font-size="7.5" fill="#b01414" text-anchor="middle"><tspan x="31" y="132">pintu masuk</tspan><tspan x="31" y="141">/keluar</tspan></text>`
-    +T(200,15,'tembok')+T(53,66,'tembok',-90)+T(348,80,'tembok',90)+T(29,360,'tembok',-90)+T(204,360,'tembok',90)+T(114,583,'tembok')
-    +`<path d="M58 133H336M183 133V572" stroke="#000" stroke-width="2" stroke-dasharray="2 3" fill="none"/>`;
-  for(const a in AREA){const A=AREA[a],[x,y]=POS[a],top=a>3,gap=!top?6:0,rh=20;let c='';
-    const cx=k=>x+k*20+Math.floor(k/2)*gap,w=cx(A.k-1)+20-x;let isi=0;
-    for(let r=1;r<=A.b;r++)for(let k=0;k<A.k;k++){const lok=`${a}-${r}${'ABCDEF'[k]}`,p=by[lok],q=p?stokPart(p.id,st):{S:0,K:0},n=q.S+q.K>0;if(n)isi++;
-      const hit=cari&&p&&cocok(p,cari);
-      c+=`<rect x="${cx(k)}" y="${y+(r-1)*rh}" width="19" height="17" fill="${n?(k%2?'#0cc0df':'#ff66c4'):p?'#fff':'#f3cb3a'}"${p&&!n?` stroke="${k%2?'#0a9cb5':'#d43f9a'}" stroke-width="1"`:''}${hit?' style="stroke:#000;stroke-width:3.5"':''}><title>${lok}${p?': '+h(p.name):': belum dipakai'}</title></rect>`}
-    const tw=top&&a==6?40:44;
-    s+=`<g class="ar" ${cetak?'':`data-a="area" data-id="${a}" tabindex="0" role="button" aria-pressed="${sel==a}" aria-label="Area ${a}, model ${A.m.join(' dan ')}, ${isi} lokasi berisi"`}><rect class="hit" fill="none" x="${x-3}" y="${y-17}" width="${w+6}" height="${A.b*rh+17}" rx="3"/><rect x="${x}" y="${y-15}" width="${tw}" height="13" fill="#cf1d1d"/><text x="${x+tw/2}" y="${y-5}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">Area ${a}</text>${top?'':`<text x="${x+tw+5}" y="${y-5}" font-size="9.5" font-weight="600">5H45 dan 5J45</text>`}${c}</g>`}
-  s+=`<text x="220" y="196" font-size="15" font-weight="800">Area finish good</text>
-    <text x="220" y="214" font-size="10.5">Area 1, 2, 3: 5H45 dan 5J45</text><text x="220" y="228" font-size="10.5">Area 4, 5, 6: 4L45W</text>
-    <rect x="220" y="244" width="14" height="14" fill="#ff66c4"/><rect x="234" y="244" width="14" height="14" fill="#0cc0df"/><text x="256" y="255" font-size="10.5">Lokasi berisi box</text>
-    <rect x="220.5" y="266.5" width="13" height="13" fill="#fff" stroke="#d43f9a"/><rect x="234.5" y="266.5" width="13" height="13" fill="#fff" stroke="#0a9cb5"/><text x="256" y="277" font-size="10.5">Ada part, stok kosong</text>
-    <rect x="220" y="288" width="28" height="14" fill="#f3cb3a"/><text x="256" y="299" font-size="10.5">Belum dipakai</text>
-    <path d="M220 317h28" stroke="#000" stroke-width="2" stroke-dasharray="2 3"/><text x="256" y="321" font-size="10.5">Jalur jalan kaki</text>`;
-  return `<svg class="map" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 592" ${cetak?'width="360" height="592" font-family="Arial,sans-serif"':'role="group" aria-label="Peta gudang"'}>${s}</svg>`;
+  const W=(x,y,w,hh)=>`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="#ffde59"/>`,T=(x,y,t,r)=>`<text x="${x}" y="${y}" font-size="8" fill="#b01414" text-anchor="middle"${r?` transform="rotate(${r} ${x} ${y})"`:''}>${t}</text>`;
+  let g='';
+  for(const a in AREA){const A=AREA[a],[x,y]=POS[a],top=a==='AQC',w=A.k*10-2,hh=A.b*14;let c='',isi=0;
+    posisi(a).forEach((lok,i)=>{const k=i%A.k,r=Math.floor(i/A.k),p=by[lok],q=p?stokPart(p.id,st):{S:0,K:0},n=q.S+q.K>0;if(n)isi++;
+      c+=`<rect x="${x+Math.floor(k/2)*20+k%2*9}" y="${y+r*14}" width="9" height="12" fill="${n?(k%2?'#0cc0df':'#ff66c4'):p?'#fff':'#e6e2d6'}"${p&&!n?` stroke="${k%2?'#0a9cb5':'#d43f9a'}"`:''}${cari&&p&&cocok(p,cari)?' style="stroke:#000;stroke-width:3"':''}><title>${lok}${p?': '+h(p.name):': belum dipakai'}</title></rect>`});
+    const [n1,n2]=A.n.split(' '),L=top?`<rect x="200" y="2" width="86" height="17" rx="2" fill="#cf1d1d"/><text x="243" y="14.5" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">${A.n}</text>`:`<rect x="2" y="${y+hh/2-16}" width="58" height="32" rx="2" fill="#cf1d1d"/><text font-size="11" font-weight="700" fill="#fff" text-anchor="middle"><tspan x="31" y="${y+hh/2-3}">${n1}</tspan><tspan x="31" y="${y+hh/2+10}">${n2}</tspan></text>`;
+    g+=`<g class="ar" ${cetak?'':`data-a="area" data-id="${a}" tabindex="0" role="button" aria-pressed="${sel===a}" aria-label="Area ${A.n}, model ${dan(A.m)}, ${isi} posisi berisi"`}><rect class="hit" fill="none" ${top?`x="${x-3}" y="${y-3}" width="${w+5}" height="${hh+4}"`:`x="0" y="${y-3}" width="${x+w+3}" height="${hh+4}"`} rx="3"/>${L}${c}</g>`}
+  const s=W(92,22,302,10)+W(92,22,9,110)+W(385,22,9,126)+W(180,138,214,10)+W(180,138,9,396)+W(64,140,9,394)+W(64,524,125,10)
+    +`<rect x="54" y="120" width="47" height="22" fill="#ffde59"/><text font-size="7.5" fill="#b01414" text-anchor="middle"><tspan x="77" y="129">pintu masuk</tspan><tspan x="77" y="138">/keluar</tspan></text>`
+    +T(243,30,'tembok')+T(99,78,'tembok',-90)+T(387,78,'tembok',90)+T(290,146,'tembok')+T(71,235,'tembok',-90)+T(182,330,'tembok',90)+T(126,532,'tembok')
+    +`<path d="M104 129H384M168 131V522" stroke="#000" stroke-width="2" stroke-dasharray="2 3" fill="none"/>`+g
+    +`<text x="206" y="182" font-size="16" font-weight="800">Area finish good</text>`
+    +Object.values(AREA).map((A,i)=>`<text x="206" y="${204+i*30}" font-size="11"><tspan font-weight="700">${A.n}</tspan><tspan x="206" dy="13">${dan(A.m)}</tspan></text>`).join('')
+    +`<rect x="206" y="364" width="12" height="14" fill="#ff66c4"/><rect x="218" y="364" width="12" height="14" fill="#0cc0df"/><text x="240" y="375" font-size="11">Posisi berisi box</text>
+    <rect x="206.5" y="386.5" width="11" height="13" fill="#fff" stroke="#d43f9a"/><rect x="218.5" y="386.5" width="11" height="13" fill="#fff" stroke="#0a9cb5"/><text x="240" y="397" font-size="11">Ada part, stok kosong</text>
+    <rect x="206" y="408" width="24" height="14" fill="#e6e2d6"/><text x="240" y="419" font-size="11">Belum dipakai</text>
+    <path d="M206 437h26" stroke="#000" stroke-width="2" stroke-dasharray="2 3"/><text x="240" y="441" font-size="11">Jalur jalan kaki</text>`;
+  return `<svg class="map" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 396 538" ${cetak?'width="396" height="538" font-family="Arial,sans-serif"':'role="group" aria-label="Peta gudang"'}>${s}</svg>`;
 }
-const cocok=(p,q)=>{q=q.toLowerCase().trim();return !q||`${p.name} ${p.id} ${p.lok} ${p.mat||''} ${p.note||''}`.toLowerCase().includes(q)};
+const cocok=(p,q)=>{q=q.toLowerCase().trim();return !q||`${p.name} ${p.id} ${p.lok} ${namaLok(p.lok)} ${p.mat||''} ${p.note||''}`.toLowerCase().includes(q)};
 function daftarLok(){
   const st=stok(),q=ui.cari.trim(),A=AREA[ui.area];
-  const l=parts().filter(p=>q?cocok(p,q):p.lok[0]==ui.area).sort((a,b)=>a.lok.localeCompare(b.lok));
-  return `<h2>${q?`${l.length} part cocok`:`Area ${ui.area}`}</h2><p class="m">${q?'Kotak bergaris tebal di peta menunjukkan lokasinya.':`Model ${A.m.join(' dan ')}. ${l.length} dari ${A.k*A.b} lokasi dipakai.`}</p>
+  const l=parts().filter(p=>q?cocok(p,q):LOK.get(p.lok)===ui.area).sort(urutLok);
+  return `<h2>${q?`${l.length} part cocok`:`Area ${A.n}`}</h2><p class="m">${q?'Kotak bergaris tebal di peta menunjukkan lokasinya.':`Model ${dan(A.m)}. ${l.length} dari ${A.k*A.b} posisi dipakai.`}</p>
   <ul class="locs">${l.map(p=>{const s=stokPart(p.id,st),t=s.S+s.K;return `<li><button data-a="part" data-id="${h(p.id)}"><span class="loc">${h(p.lok)}</span>${foto(p,'th')}<span><b>${h(p.name)}</b><br><small>${h(p.id)}, ${h(p.model)}</small></span><span class="n"><b>${nf(t)}</b><br><small>${t?totalBox(p.id,s)+' box':'kosong'}</small></span></button></li>`}).join('')||'<li class="empty">Tidak ada part yang cocok.</li>'}</ul>`;
 }
 function vPeta(){
@@ -133,17 +161,19 @@ function isiKat(){
   <span class="isi"><span><b>${nf(p.snp)}</b>pcs per box standar</span><span><b>${nf(p.kardus)}</b>pcs per box kardus</span></span><small>Stok ${nf(s.S+s.K)} pcs</small></div></button>`}).join('')||'<p class="empty">Tidak ada part yang cocok.</p>';
 }
 function vKatalog(){
-  return `<section><div class="head"><div><h1>Katalog part</h1><p>${parts().length} part untuk 3 model. Isi box kardus sama dengan box standar, dan bisa diubah per part.</p></div><button data-a="edit" data-id="">Tambah part</button></div>
+  return `<section><div class="head"><div><h1>Katalog part</h1><p>${parts().length} part untuk 3 model. Isi box kardus sama dengan box standar, kecuali yang sudah diubah.</p></div>${bisaEdit()?'<button data-a="edit" data-id="">Tambah part</button>':''}</div>
   <div class="row" style="margin-bottom:18px"><div class="chips">${['',...MODEL].map(m=>`<button data-a="model" data-id="${m}" aria-pressed="${ui.model===m}">${m||'Semua'} ${parts().filter(p=>!m||p.model===m).length}</button>`).join('')}</div><input id="qk" type="search" aria-label="Cari part" placeholder="Cari nama atau kode" value="${h(ui.qk)}" style="flex:1 1 200px"></div><div class="cards" id="kat">${isiKat()}</div></section>`;
 }
 
 /* Serah terima */
 const barisBaru=()=>({p:'',tipe:'S',box:'',sisa:''});
-const draf=()=>S.draft||(S.draft={jenis:'in',tgl:'',shift:new Date().getHours()>=7&&new Date().getHours()<19?1:2,petugas:PETUGAS.includes(S.user)?S.user:PETUGAS[0],ket:'',lines:[barisBaru()]});
+const draf=()=>S.draft||(S.draft={jenis:'in',tgl:'',shift:new Date().getHours()>=7&&new Date().getHours()<19?1:2,petugas:PETUGAS.includes(aktif)?aktif:PETUGAS[0],ket:'',lines:[barisBaru()]});
 const pcsLine=l=>l.p?int(l.box)*isiBox(part(l.p),l.tipe)+int(l.sisa):0;
 function infoLine(l,j){if(!l.p)return'Pilih part dulu';const p=part(l.p),n=pcsLine(l);let t=`<b>${nf(n)} pcs</b>, isi ${nf(isiBox(p,l.tipe))} per box, lokasi ${h(p.lok)||'belum ada'}`;if(j!=='in'){const a=stokPart(l.p)[l.tipe]-pesan(l.p,l.tipe);t+=`<br><span class="${n>a?'warn':''}">Stok tersedia ${nf(a)} pcs</span>`}return t}
 function vSerah(){
   const d=draf(),ds=S.docs.filter(x=>x.jenis!=='adj'&&(ui.f==='tunggu'?x.status==='tunggu':x.status!=='tunggu')).sort((a,b)=>(b.cekTs||b.ts)-(a.cekTs||a.ts)),n=S.docs.filter(x=>x.status==='tunggu').length;
+  const kepala=`<div class="head" style="margin-bottom:12px"><h2>Dokumen</h2><div class="chips"><button data-a="f" data-id="tunggu" aria-pressed="${ui.f==='tunggu'}">Menunggu ${n}</button><button data-a="f" data-id="selesai" aria-pressed="${ui.f!=='tunggu'}">Selesai</button></div></div>`,isi=ds.slice(0,60).map(vDoc).join('')||`<p class="empty">${ui.f==='tunggu'?'Tidak ada dokumen yang menunggu cek.':'Belum ada dokumen selesai.'}</p>`;
+  if(!bisaEdit())return `<section><div class="head"><div><h1>Serah terima</h1><p>Profil ini bisa melihat dan mencetak dokumen.</p></div></div>${kepala}${isi}</section>`;
   return `<section><div class="two"><div><div class="head"><div><h1>Serah terima</h1><p>Stok berubah setelah ${PPIC} mengecek barangnya.</p></div></div>
   <form id="fs"><div class="chips">${['in','out','repack'].map(j=>`<button type="button" data-a="jenis" data-id="${j}" aria-pressed="${d.jenis===j}">${JENIS[j]}</button>`).join('')}</div>
   <div class="f3"><label><span>Tanggal</span><input type="date" name="tgl" value="${d.tgl||iso()}" required></label><label><span>Shift</span><select name="shift">${opsi([[1,'Shift 1'],[2,'Shift 2']],d.shift)}</select></label><label><span>Petugas serah terima</span><select name="petugas">${opsi(PETUGAS.map(x=>[x,x]),d.petugas)}</select></label></div>
@@ -152,15 +182,15 @@ function vSerah(){
   <div class="foot"><span class="m info">${infoLine(l,d.jenis)}</span>${d.lines.length>1?`<button type="button" data-a="hapusline" data-id="${i}">Hapus</button>`:''}</div></div>`).join('')}
   <button type="button" data-a="tambahline">Tambah part</button>
   <label><span>Keterangan (boleh kosong)</span><input name="ket" value="${h(d.ket)}" maxlength="120"></label><p class="warn" id="err" role="alert"></p><button class="go">Kirim untuk dicek ${PPIC}</button></form></div>
-  <div><div class="head" style="margin-bottom:12px"><h2>Dokumen</h2><div class="chips"><button data-a="f" data-id="tunggu" aria-pressed="${ui.f==='tunggu'}">Menunggu ${n}</button><button data-a="f" data-id="selesai" aria-pressed="${ui.f!=='tunggu'}">Selesai</button></div></div>
-  ${ui.f==='tunggu'&&n&&S.user!==PPIC?`<p class="m" style="margin-bottom:10px">Ganti "Bertugas" ke ${PPIC} untuk mengecek.</p>`:''}
-  ${ds.slice(0,60).map(vDoc).join('')||`<p class="empty">${ui.f==='tunggu'?'Tidak ada dokumen yang menunggu cek.':'Belum ada dokumen selesai.'}</p>`}</div></div></section>`;
+  <div>${kepala}
+  ${ui.f==='tunggu'&&n&&aktif!==PPIC?`<p class="m" style="margin-bottom:10px">Pengecekan dilakukan dari profil ${PPIC}.</p>`:''}
+  ${isi}</div></div></section>`;
 }
 function vDoc(d){
   return `<article class="doc"><div class="top"><b>${h(d.no)}</b><span class="st ${d.status}">${STATUS[d.status]}</span></div><p class="m">${JENIS[d.jenis]} oleh ${h(d.petugas)}, ${tgl(d.tgl)} shift ${h(d.shift)}${d.ket?', '+h(d.ket):''}</p>
   <ul>${d.lines.map(l=>{const p=part(l.p),b=d.status==='ok'&&l.cek!==l.pcs;return `<li><span>${h(p.name)} <small>${h(l.p)}, ${TIPE[l.tipe].toLowerCase()}</small>${b?`<br><span class="warn">Selisih ${l.cek>l.pcs?'+':''}${nf(l.cek-l.pcs)} pcs</span>`:''}</span><span class="n"><b>${nf(d.status==='ok'?l.cek:l.pcs)} pcs</b><br><small>${boxTxt(d.status==='ok'?l.cek:l.pcs,l.isi)}</small></span></li>`}).join('')}</ul>
   ${d.cekOleh?`<p class="m">${d.status==='ok'?'Dicek':'Ditolak'} ${h(d.cekOleh)}, ${new Date(d.cekTs).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}${d.cekKet?`. ${h(d.cekKet)}`:''}</p>`:''}
-  <div class="row">${d.status==='tunggu'?(S.user===PPIC?`<button class="go" data-a="cek" data-id="${h(d.no)}">Cek barang</button>`:`<button data-a="batal" data-id="${h(d.no)}">Batalkan</button>`):''}<button data-a="cdoc" data-id="${h(d.no)}">Cetak bukti</button></div></article>`;
+  <div class="row">${d.status==='tunggu'&&bisaEdit()?(aktif===PPIC?`<button class="go" data-a="cek" data-id="${h(d.no)}">Cek barang</button>`:`<button data-a="batal" data-id="${h(d.no)}">Batalkan</button>`):''}<button data-a="cdoc" data-id="${h(d.no)}">Cetak bukti</button></div></article>`;
 }
 function kirim(){
   const d=draf(),e=m=>{$('#err').textContent=m},t=d.tgl||iso(),butuh={};
@@ -182,6 +212,7 @@ function cekDialog(no){
   <div class="acts"><button type="button" data-a="tutup">Tutup</button><button type="button" class="bad" data-a="tolak">Tolak</button><button class="go">Terima dan catat stok</button></div></form>`);
 }
 function putus(ok){
+  if(aktif!==PPIC)return toast(`Pengecekan hanya dari profil ${PPIC}.`);
   const f=$('#fc'),d=S.docs.find(x=>x.no===f.dataset.no),e=m=>{$('#cerr').textContent=m},ket=f.elements.ket.value.trim();
   if(!d||d.status!=='tunggu'){tutup();render();return toast('Dokumen ini sudah diproses.')}
   if(!ok){if(!ket)return e('Tulis alasan penolakan di catatan.')}
@@ -200,13 +231,12 @@ function vKartu(){
   return `<section class="yel"><div class="head"><h1>Stockcard</h1><label style="flex:0 1 460px"><span>Part</span><select id="sc">${opsiPart(p.id)}</select></label></div>
   <div class="phead">${foto(p)}<div><h2>${h(p.name)}</h2><p>${h(p.id)}, model ${h(p.model)}, lokasi ${h(p.lok)||'belum ada'}</p><p>Isi box standar ${nf(p.snp)} pcs, box kardus ${nf(p.kardus)} pcs</p></div>
   <div class="kpi"><div><b>${nf(s.S+s.K)}</b>pcs total</div><div><b>${boxTxt(s.S,p.snp)}</b>standar</div><div><b>${boxTxt(s.K,p.kardus)}</b>kardus</div></div></div></section>
-  <section><div class="head"><div class="f2"><label><span>Dari tanggal</span><input type="date" id="dari" value="${ui.dari}"></label><label><span>Sampai</span><input type="date" id="sampai" value="${ui.sampai}"></label></div><div class="row"><button data-a="opname">Stok opname</button><button class="go" data-a="ckartu">Cetak stockcard</button></div></div>
+  <section><div class="head"><div class="f2"><label><span>Dari tanggal</span><input type="date" id="dari" value="${ui.dari}"></label><label><span>Sampai</span><input type="date" id="sampai" value="${ui.sampai}"></label></div><div class="row">${bisaEdit()?'<button data-a="opname">Stok opname</button>':''}<button class="go" data-a="ckartu">Cetak stockcard</button></div></div>
   <div class="scroll"><table><thead><tr><th>Dicatat</th><th>Dokumen</th><th>Keterangan</th><th class="n">Masuk</th><th class="n">Keluar</th><th class="n">Saldo</th><th class="n">Standar</th><th class="n">Kardus</th><th>Petugas</th><th>Dicek</th></tr></thead><tbody>
   ${awal?`<tr><td>${tgl(ui.dari)}</td><td></td><td>Saldo awal</td><td></td><td></td><td class="n big">${nf(awal.saldo)}</td><td class="n">${nf(awal.S)}</td><td class="n">${nf(awal.K)}</td><td></td><td></td></tr>`:''}
   ${r.map(x=>`<tr><td>${tgl(hariCek(x.d))}</td><td style="white-space:nowrap">${h(x.d.no)}</td><td>${h(ketLine(x.d,x.l))}${x.d.cekKet&&x.l.cek!==x.l.pcs?`<br><span class="warn">${h(x.d.cekKet)}</span>`:''}</td><td class="n">${x.masuk?nf(x.masuk):''}</td><td class="n">${x.keluar?nf(x.keluar):''}</td><td class="n big">${nf(x.saldo)}</td><td class="n">${nf(x.S)}</td><td class="n">${nf(x.K)}</td><td>${h(x.d.petugas)}</td><td>${h(x.d.cekOleh)}</td></tr>`).join('')||'<tr><td colspan="10" class="m">Belum ada gerakan stok pada rentang ini.</td></tr>'}</tbody></table></div></section>`;
 }
 function opname(){
-  if(S.user!==PPIC)return toast(`Stok opname hanya untuk ${PPIC}. Ganti "Bertugas" dulu.`);
   const p=part(ui.sc),s=stokPart(p.id),f=(t,isi)=>`<div class="line"><b>${TIPE[t]}, isi ${isi}</b><div class="f2"><label><span>Jumlah box</span><input name="${t}b" type="number" inputmode="numeric" min="0" step="1" value="${Math.floor(s[t]/isi)}"></label><label><span>Sisa pcs</span><input name="${t}s" type="number" inputmode="numeric" min="0" step="1" value="${s[t]%isi}"></label></div><span class="m">Tercatat ${nf(s[t])} pcs</span></div>`;
   buka(`<form id="fo"><div><h2>Stok opname ${h(p.name)}</h2><p class="m">Masukkan hasil hitung fisik. Selisihnya dicatat di stockcard.</p></div>${f('S',p.snp)}${f('K',p.kardus)}<label><span>Alasan</span><input name="ket" maxlength="120" required placeholder="Contoh: stok awal, salah hitung"></label><div class="acts"><button type="button" data-a="tutup">Tutup</button><button class="go">Catat opname</button></div></form>`);
 }
@@ -220,13 +250,13 @@ function partDialog(id){
   const p=part(id),s=stokPart(id),b=n=>nf(Math.ceil(n*10)/10);
   buka(`<div style="display:grid;gap:14px">${p.img?`<img class="pic" src="${h(p.img)}" alt="${h(p.name)}">`:''}<div><h2>${h(p.name)}</h2><p class="m">${h(p.id)}</p></div>
   <span class="isi"><span><b>${nf(p.snp)} pcs</b>per box standar</span><span><b>${nf(p.kardus)} pcs</b>per box kardus</span></span>
-  <dl><dt>Stok</dt><dd>${nf(s.S+s.K)} pcs (${boxTxt(s.S,p.snp)} standar, ${boxTxt(s.K,p.kardus)} kardus)</dd><dt>Model</dt><dd>${h(p.model)}${p.note?' '+h(p.note):''}</dd><dt>Lokasi</dt><dd>${p.lok?`Area ${h(p.lok[0])}, posisi ${h(p.lok)}`:'Belum ada'}</dd>
+  <dl><dt>Stok</dt><dd>${nf(s.S+s.K)} pcs (${boxTxt(s.S,p.snp)} standar, ${boxTxt(s.K,p.kardus)} kardus)</dd><dt>Model</dt><dd>${h(p.model)}${p.note?' '+h(p.note):''}</dd><dt>Lokasi</dt><dd>${namaLok(p.lok)||'Belum ada'}</dd>
   ${p.mat?`<dt>Material</dt><dd>${h(p.mat)}</dd>`:''}${p.gr?`<dt>Berat part</dt><dd>${nf(p.gr)} gr</dd>`:''}${p.ct?`<dt>Cycle time</dt><dd>${nf(p.ct)} detik</dd>`:''}${p.shift?`<dt>Target 1 shift</dt><dd>${nf(p.shift)} pcs, butuh ${b(p.shift/p.snp)} box standar</dd>`:''}</dl>
-  <div class="acts"><button data-a="tutup">Tutup</button><button data-a="edit" data-id="${h(id)}">Ubah</button><button class="go" data-a="kesc" data-id="${h(id)}">Lihat stockcard</button></div></div>`);
+  <div class="acts"><button data-a="tutup">Tutup</button>${bisaEdit()?`<button data-a="edit" data-id="${h(id)}">Ubah</button>`:''}<button class="go" data-a="kesc" data-id="${h(id)}">Lihat stockcard</button></div></div>`);
 }
 let fotoBaru;
 function opsiLok(p,m){const pakai={};for(const x of parts())if(x.id!==p.id&&x.lok)pakai[x.lok]=x.name;
-  return '<option value="">Belum ada lokasi</option>'+Object.entries(AREA).filter(([,A])=>A.m.includes(m)).map(([a,A])=>{let o='';for(let r=1;r<=A.b;r++)for(let k=0;k<A.k;k++){const l=`${a}-${r}${'ABCDEF'[k]}`;o+=`<option value="${l}"${p.lok===l?' selected':''}${pakai[l]?' disabled':''}>${l}${pakai[l]?' dipakai '+h(pakai[l]):''}</option>`}return `<optgroup label="Area ${a}">${o}</optgroup>`}).join('')}
+  return '<option value="">Belum ada lokasi</option>'+Object.entries(AREA).filter(([,A])=>A.m.includes(m)).map(([a,A])=>`<optgroup label="${A.n}">${posisi(a).map(l=>`<option value="${l}"${p.lok===l?' selected':''}${pakai[l]?' disabled':''}>${l}${pakai[l]?' dipakai '+h(pakai[l]):''}</option>`).join('')}</optgroup>`).join('')}
 function editDialog(id){
   fotoBaru=null;const p=id?part(id):{id:'',name:'',model:MODEL[0],snp:'',kardus:'',lok:''};
   buka(`<form id="fp" data-id="${h(id)}"><h2>${id?'Ubah part':'Tambah part'}</h2><label><span>Nama part</span><input name="name" required maxlength="80" value="${h(p.name)}"></label>
@@ -266,8 +296,12 @@ const dlg=$('#dlg');
 function buka(x){dlg.innerHTML=x;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
 function tutup(){dlg.close();dlg.innerHTML=''}
 let _ya;function tanya(j,t,b,ya){_ya=ya;buka(`<div style="display:grid;gap:14px"><h2>${h(j)}</h2><p>${h(t)}</p><div class="acts"><button data-a="tutup">Tidak jadi</button><button class="bad" data-a="ya">${h(b)}</button></div></div>`)}
+/* Tindakan yang mengubah data; profil tanpa akses edit ditolak walaupun tombolnya muncul. */
+const UBAH=new Set(['edit','jenis','tambahline','hapusline','cek','tolak','batal','opname','mulai','contoh','restore','buangh','pakaicsv']);
+const boleh=()=>bisaEdit()||(toast('Profil ini hanya bisa melihat dan mencetak.'),false);
 const A={
-  area:id=>{ui.area=+id;ui.cari='';render()},part:partDialog,edit:editDialog,tutup,model:id=>{ui.model=id;render()},
+  masuk,ganti:()=>{aktif='';ingat('');render();scrollTo(0,0)},
+  area:id=>{ui.area=id;ui.cari='';render()},part:partDialog,edit:editDialog,tutup,model:id=>{ui.model=id;render()},
   kesc:id=>{tutup();ui.sc=id;ui.dari=ui.sampai='';if(view()==='stockcard')render();else location.hash='stockcard'},
   f:id=>{ui.f=id;render()},jenis:id=>{draf().jenis=id;simpan();render()},tambahline:()=>{draf().lines.push(barisBaru());simpan();render();$$('.line select[name=p]').at(-1)?.focus()},hapusline:i=>{draf().lines.splice(+i,1);simpan();render()},
   cek:cekDialog,tolak:()=>putus(false),batal:no=>tanya('Batalkan dokumen?',`${no} ditandai dibatalkan. Stok tidak berubah karena belum dicek.`,'Batalkan dokumen',()=>{const d=S.docs.find(x=>x.no===no);if(d?.status==='tunggu'){d.status='batal';kotor(d);lapor()}render()}),
@@ -276,9 +310,9 @@ const A={
   contoh:()=>tanya('Isi data simulasi?','Dokumen dan stok sekarang diganti dengan data contoh.','Ganti',()=>gantiSemua(simulasi,'Data simulasi dimuat')),
   backup:()=>unduh(`warehouse-kmi-${iso()}.json`,JSON.stringify({...S,net:null}),'application/json'),restore:()=>$('#fr').click()
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.id)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a]&&(!UBAH.has(b.dataset.a)||boleh()))A[b.dataset.a](b.dataset.id)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('g[data-a]')){e.preventDefault();const id=e.target.dataset.id;A.area(id);$(`g[data-id="${id}"]`)?.focus()}});
-document.addEventListener('submit',e=>{e.preventDefault();({fs:kirim,fh:simpanHitung,fsb:sambungForm,fc:()=>putus(true),fo:simpanOpname,fp:simpanPart})[e.target.getAttribute('id')]?.(e.target)});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.getAttribute('id')!=='fsb'&&!boleh())return;({fs:kirim,fh:simpanHitung,fsb:sambungForm,fc:()=>putus(true),fo:simpanOpname,fp:simpanPart})[e.target.getAttribute('id')]?.(e.target)});
 function ubahDraf(t){const d=draf(),r=t.closest('.line');if(r){const l=d.lines[+r.dataset.i];l[t.name]=t.value;$('.info',r).innerHTML=infoLine(l,d.jenis)}else if(t.name)d[t.name]=t.value;$('#err').textContent='';simpan()}
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='cari'){ui.cari=t.value;$('#map').innerHTML=peta(ui.area,ui.cari);$('#loks').innerHTML=daftarLok()}
@@ -288,14 +322,13 @@ document.addEventListener('input',e=>{const t=e.target;
   else if(t.closest('#fc .line')){const r=t.closest('.line'),l=S.docs.find(x=>x.no===$('#fc').dataset.no).lines[+r.dataset.i],n=int($('[name=box]',r).value)*l.isi+int($('[name=sisa]',r).value),i=$('.info',r);i.textContent=`Dilaporkan ${nf(l.pcs)} pcs, dihitung ${nf(n)} pcs`+(n!==l.pcs?`, selisih ${n>l.pcs?'+':''}${nf(n-l.pcs)}`:'');i.className='info '+(n!==l.pcs?'warn':'m')}
 });
 document.addEventListener('change',async e=>{const t=e.target;
-  if(t.id==='user'){S.user=t.value;if(PETUGAS.includes(S.user))draf().petugas=S.user;simpan();render()}
-  else if(t.id==='sc'){ui.sc=t.value;render()}
+  if(t.id==='sc'){ui.sc=t.value;render()}
   else if(t.id==='dari'||t.id==='sampai'){ui[t.id]=t.value;render()}
   else if(t.name==='model'&&t.closest('#fp')){const f=t.form,id=f.dataset.id;f.elements.lok.innerHTML=opsiLok(id?part(id):{id:'',lok:''},t.value)}
   else if(t.name==='foto'&&t.files[0]){try{fotoBaru=await bacaFoto(t.files[0])}catch(x){t.value='';$('#perr').textContent='Foto tidak bisa dibaca. Pakai JPG atau PNG.'}}
   else if(t.id==='fcsv'&&t.files[0]){const f=t.files[0];await bacaCsv(f);t.value=''}
-  else if(t.id==='fr'&&t.files[0]){const s=await t.files[0].text();t.value='';let o;try{o=JSON.parse(s)}catch(x){}if(!sah(o))return toast('File ini bukan cadangan Warehouse KMI.');tanya('Pulihkan cadangan?',`Data${S.net?' di semua HP yang tersambung':' di perangkat ini'} diganti dengan isi cadangan (${o.docs.length} dokumen).`,'Pulihkan',()=>gantiSemua(()=>{const net=S.net;pakai(o);S.net=net;S.docs.forEach(kotor);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah)])kotorPart(id)},'Cadangan dipulihkan'))}
+  else if(t.id==='fr'&&t.files[0]){const s=await t.files[0].text();t.value='';let o;try{o=JSON.parse(s)}catch(x){}if(!sah(o))return toast('File ini bukan cadangan Warehouse KMI.');tanya('Pulihkan cadangan?',`Data${S.net?' di semua HP yang tersambung':' di perangkat ini'} diganti dengan isi cadangan (${o.docs.length} dokumen).`,'Pulihkan',()=>gantiSemua(()=>{const{net,user}=S;pakai(o);S.net=net;S.user=user;S.docs.forEach(kotor);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah)])kotorPart(id)},'Cadangan dipulihkan'))}
 });
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
-addEventListener('storage',e=>{if(e.key===KUNCI&&!dlg.open){muat();render()}});
+addEventListener('storage',e=>{if(e.key===KUNCI&&!dlg.open){muat();S.user=aktif||S.user;render()}});
 

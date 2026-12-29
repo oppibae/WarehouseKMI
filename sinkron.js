@@ -52,7 +52,7 @@ const statusNet=()=>`<b>${galatNet?h(galatNet):antre()?`${antre()} perubahan sed
 /* Ganti seluruh data (kosongkan, simulasi, pulihkan). Kalau tersambung, berlaku untuk semua HP. */
 async function gantiSemua(ubah,pesan){
   if(!S.net||self.claude){ubah();simpan();render();return toast(pesan)}
-  if(S.user!==PPIC)return toast(`Saat HP tersambung, hanya ${PPIC} yang bisa mengganti semua data.`);
+  if(aktif!==PPIC)return toast(`Saat HP tersambung, hanya ${PPIC} yang bisa mengganti semua data.`);
   if(jalan)return toast('Masih mengirim data. Coba lagi sebentar.');
   const net=S.net,sebelum=JSON.stringify(S);jalan=true;
   try{ubah();S.net=net;const r=await panggil(net,{aksi:'ganti',epoch:net.epoch,sim:S.sim});net.epoch=r.epoch;net.rev=r.rev;for(const d of S.docs)kotor(d);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah)])kotorPart(id);jalan=false;lapor();render();toast(pesan)}
@@ -64,7 +64,7 @@ const kode=n=>'WKMI1.'+btoa(JSON.stringify([n.url,n.kunci]));
 function bukaKode(s){try{const m=String(s).trim().match(/WKMI1\.([A-Za-z0-9+/=]+)/),[url,kunci]=JSON.parse(atob(m[1]));return urlSah(url)&&typeof kunci==='string'?{url,kunci}:null}catch(e){return null}}
 function vNet(){
   if(self.claude)return `<h2>Sambungan HP</h2><p style="margin-top:8px;max-width:65ch">Sambungan antar HP hanya jalan di aplikasi yang dipasang dari alamatmu sendiri, bukan di versi coba ini.</p>`;
-  if(S.net)return `<div class="head"><div><h2>HP ini tersambung</h2><p>Dokumen dari ${PETUGAS.join(", ")}, dan ${PPIC} saling masuk sekitar ${JEDA/1000} detik sekali.</p></div></div><p id="nets">${statusNet()}</p>
+  if(S.net)return `<div class="head"><div><h2>HP ini tersambung</h2><p>Data dari ${dan(EDITOR)} saling masuk sekitar ${JEDA/1000} detik sekali.</p></div></div><p id="nets">${statusNet()}</p>
   <div class="row" style="margin:18px 0"><button class="go" data-a="sekarang">Sinkronkan sekarang</button><button data-a="salin">Salin kode sambungan</button><button class="bad" data-a="lepas">Putuskan HP ini</button></div><p class="m" style="max-width:65ch">Tempel kode sambungan di HP lain, di menu yang sama. Siapa pun yang memegang kode ini bisa melihat dan mengubah data gudang, jadi kirim hanya ke petugas.</p><textarea id="kodeteks" readonly aria-label="Kode sambungan" hidden></textarea>`;
   return `<div class="head"><div><h2>Sambungkan HP</h2><p>Data disimpan di Google Sheet milikmu. Langkah membuatnya ada di PANDUAN.txt.</p></div></div>
   <form id="fsb" style="max-width:560px"><label><span>Kode sambungan dari HP lain</span><input name="kode" autocomplete="off" placeholder="WKMI1..."></label><p class="m">Atau, untuk HP pertama:</p><label><span>Alamat web app</span><input name="url" autocomplete="off" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec"></label><label><span>Kunci</span><input name="kunci" autocomplete="off" placeholder="Sama dengan KUNCI di Code.gs"></label><p class="warn" id="serr" role="alert"></p><button class="go" id="sgo">Sambungkan</button></form>`;
@@ -76,6 +76,7 @@ async function sambungForm(f){
   b.disabled=true;b.textContent='Menyambung...';
   try{const i=await panggil(n,{aksi:'info'}),pasang=()=>{S.net={...n,epoch:i.epoch,rev:0,akhir:0}};
     if(i.jumlah||i.rev)tanya('Pakai data dari HP lain?',`Google Sheet sudah berisi ${i.jumlah} dokumen. Data yang ada di HP ini diganti dengan data itu.`,'Pakai data itu',()=>{pasang();S.docs=[];S.ubah={};S.baru=[];S.ubahKotor={};S.hitung={};S.sim=!!i.sim;simpan();render();sinkron()});
+    else if(!bisaEdit())e(`Google Sheet masih kosong. Sambungkan HP ${PPIC} dulu.`);
     else tanya('Kirim data HP ini?',`Google Sheet masih kosong. ${S.docs.length} dokumen dari HP ini${S.sim?' (termasuk contoh simulasi)':''} menjadi data awal untuk semua HP.`,'Kirim',async()=>{try{const r=await panggil(n,{aksi:'ganti',epoch:i.epoch,sim:S.sim});i.epoch=r.epoch;pasang();S.docs.forEach(kotor);for(const id of[...S.baru.map(p=>p.id),...Object.keys(S.ubah)])kotorPart(id);simpan();render();sinkron()}catch(x){toast(x.message)}});
   }catch(x){e(x.message)}
   b.disabled=false;b.textContent='Sambungkan';

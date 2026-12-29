@@ -9,7 +9,7 @@ function catatHitung(hit,ket){
   const st=stok(),L=[];
   for(const id in hit){const p=part(id),s=stokPart(id,st);for(const t of['S','K']){const f=hit[id][t];if(f===undefined||f===s[t])continue;const n=f-s[t];L.push({p:id,tipe:t,box:0,sisa:n,isi:isiBox(p,t),pcs:n,cek:n,catat:s[t],fisik:f})}}
   const t=iso(),jam=new Date().getHours();
-  for(let i=0;i<L.length;i+=200){const x=Date.now()+i/200;S.docs.push({id:acak(),k:1,no:nomor('adj',t,PPIC),tgl:t,shift:jam>=7&&jam<19?1:2,jenis:'adj',petugas:PPIC,ket,ts:x,status:'ok',lines:L.slice(i,i+200),cekOleh:PPIC,cekTs:x,cekKet:''})}
+  for(let i=0;i<L.length;i+=200){const x=Date.now()+i/200;S.docs.push({id:acak(),k:1,no:nomor('adj',t,aktif),tgl:t,shift:jam>=7&&jam<19?1:2,jenis:'adj',petugas:aktif,ket,ts:x,status:'ok',lines:L.slice(i,i+200),cekOleh:aktif===PPIC?PPIC:'',cekTs:x,cekKet:''})}
   if(L.length)lapor();return L.length;
 }
 /* S.hitung = {kode:{Sb,Ss,Kb,Ks}} berisi teks isian yang belum disimpan. */
@@ -23,7 +23,7 @@ function bedaHitung(p,st){
 const terisi=()=>Object.keys(S.hitung).filter(id=>adaIsi(S.hitung[id],'S')||adaIsi(S.hitung[id],'K')).length;
 function barisHitung(){
   const st=stok();
-  return parts().filter(p=>(ui.hq?true:p.model===ui.hm)&&cocok(p,ui.hq)).sort((a,b)=>(a.lok||'z').localeCompare(b.lok||'z')).map(p=>{const s=stokPart(p.id,st),o=S.hitung[p.id]||{},f=(k,l)=>`<label><span>${l}</span><input name="${k}" type="number" inputmode="numeric" min="0" step="1" value="${h(o[k]??'')}"></label>`;
+  return parts().filter(p=>(ui.hq?true:p.model===ui.hm)&&cocok(p,ui.hq)).sort((a,b)=>urutLok(a,b)).map(p=>{const s=stokPart(p.id,st),o=S.hitung[p.id]||{},f=(k,l)=>`<label><span>${l}</span><input name="${k}" type="number" inputmode="numeric" min="0" step="1" value="${h(o[k]??'')}"></label>`;
     return `<div class="hit" data-id="${h(p.id)}"><span class="loc">${h(p.lok)||'-'}</span>${foto(p,'th')}<div><b>${h(p.name)}</b><br><small>${h(p.id)}. Tercatat ${boxTxt(s.S,p.snp)} standar, ${boxTxt(s.K,p.kardus)} kardus</small><div class="beda">${bedaHitung(p,st)}</div></div><div class="h4">${f('Sb','Box standar')}${f('Ss','Sisa pcs')}${f('Kb','Box kardus')}${f('Ks','Sisa pcs')}</div></div>`}).join('')||'<p class="empty">Tidak ada part yang cocok.</p>';
 }
 function vHitung(){
@@ -31,11 +31,11 @@ function vHitung(){
   return `<div class="head"><div><h2>Input stok dan opname</h2><p>Isi jumlah yang ada di rak. Part yang dikosongkan tidak diubah. Isian tersimpan sampai kamu menekan Simpan.</p></div><button data-a="buangh"${terisi()?'':' disabled'}>Kosongkan isian</button></div>
   <div class="row" style="margin-bottom:14px"><div class="chips">${MODEL.map(m=>`<button data-a="hm" data-id="${m}" aria-pressed="${ui.hm===m}">${m}</button>`).join('')}</div><input id="hq" type="search" aria-label="Cari part" placeholder="Cari nama, kode, atau lokasi" value="${h(ui.hq)}" style="flex:1 1 200px"></div>
   <form id="fh"><div id="hbar"><div id="hrows">${barisHitung()}</div></div><div class="save"><label><span>Alasan</span><select name="ket">${opsi(ALASAN.map(x=>[x,x]),S.sim||S.docs.length?ALASAN[1]:ALASAN[0])}</select></label><button class="go" id="hsave">Simpan ${terisi()} part</button></div><p class="warn" id="herr" role="alert"></p></form>
-  <h2 style="margin:28px 0 8px">Riwayat input dan opname</h2>${r.slice(0,20).map(d=>`<div class="doc"><div class="top"><b>${h(d.no)}</b><small>${tgl(d.tgl)}</small></div><p class="m">${h(d.ket)}, ${d.lines.length} baris, total ${nf(d.lines.reduce((a,l)=>a+l.cek,0))} pcs</p><div class="row"><button data-a="cdoc" data-id="${h(d.no)}">Cetak berita acara</button></div></div>`).join('')||'<p class="empty">Belum ada.</p>'}`;
+  <h2 style="margin:28px 0 8px">Riwayat input dan opname</h2>${r.slice(0,20).map(d=>`<div class="doc"><div class="top"><b>${h(d.no)}</b><small>${tgl(d.tgl)}</small></div><p class="m">${h(d.petugas)}: ${h(d.ket)}, ${d.lines.length} baris, total ${nf(d.lines.reduce((a,l)=>a+l.cek,0))} pcs</p><div class="row"><button data-a="cdoc" data-id="${h(d.no)}">Cetak berita acara</button></div></div>`).join('')||'<p class="empty">Belum ada.</p>'}`;
 }
 function ubahHitung(t){const r=t.closest('.hit');if(!r)return;const id=r.dataset.id,o=S.hitung[id]||(S.hitung[id]={});o[t.name]=t.value;if(!adaIsi(o,'S')&&!adaIsi(o,'K'))delete S.hitung[id];simpan();$('.beda',r).innerHTML=bedaHitung(part(id));$('#hsave').textContent=`Simpan ${terisi()} part`;$('#herr').textContent=''}
 function simpanHitung(f){
-  const e=m=>{$('#herr').textContent=m};if(S.user!==PPIC)return e(`Hanya ${PPIC} yang bisa menyimpan stok. Ganti "Bertugas" ke ${PPIC} dulu, isianmu tetap ada.`);
+  const e=m=>{$('#herr').textContent=m};
   const hit={};for(const id in S.hitung){const o=S.hitung[id],p=parts().find(x=>x.id===id);if(!p)continue;for(const t of['S','K'])if(adaIsi(o,t)){if(int(o[t+'s'])>=isiBox(p,t)&&int(o[t+'s'])>0&&int(o[t+'b'])>0)return e(`Sisa ${p.name} harus di bawah isi satu box (${isiBox(p,t)} pcs).`);(hit[id]||(hit[id]={}))[t]=pcsHitung(p,o,t)}}
   if(!Object.keys(hit).length)return e('Belum ada part yang diisi.');
   const n=Object.keys(hit).length,c=catatHitung(hit,f.elements.ket.value);S.hitung={};simpan();render();toast(c?`${n} part disimpan, ${c} baris stok berubah`:`${n} part cocok dengan catatan`);
@@ -45,7 +45,7 @@ function simpanHitung(f){
 const CSV={
   stok:{t:'Stok',d:'Masuk ke lembar input stok untuk diperiksa sebelum disimpan.',k:['kode_part','box_standar','sisa_standar','box_kardus','sisa_kardus'],c:[['M015C011',20,0,8,0],['M016C011',18,4,'','']]},
   serah:{t:'Serah terima',d:`Menjadi dokumen yang menunggu cek ${PPIC}.`,k:['tanggal','shift','jenis','petugas','kode_part','tipe_box','jumlah_box','sisa_pcs','keterangan'],c:[['HARI',1,'masuk','EDY','M015C011','standar',10,0,''],['HARI',1,'masuk','EDY','M016C011','standar',10,0,''],['HARI',2,'keluar','HILDAN','M035C00A','standar',4,0,'kirim malam']]},
-  part:{t:'Part',d:'Menambah part baru atau mengubah nama, isi box, dan lokasi.',k:['kode_part','nama_part','model','isi_standar','isi_kardus','lokasi'],c:[['M015C011','CVR ANCHOR FR BB RH','4L45W',6,6,'4-1A']]}
+  part:{t:'Part',d:`Menambah part baru atau mengubah nama, isi box, dan lokasi. Kode area: ${Object.entries(AREA).map(([k,A])=>`${k} = ${A.n}`).join(', ')}.`,k:['kode_part','nama_part','model','isi_standar','isi_kardus','lokasi'],c:[['M015C011','CVR ANCHOR FR BB RH','4L45W',6,6,'BOX-1A']]}
 };
 let hasil=null;
 function uraiCsv(s){
@@ -60,10 +60,10 @@ const kepala=s=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$
 /* Periksa isi CSV tanpa mengubah data. Hasil: {jenis, ok:[...], salah:[{b:nomor baris,m:pesan}]} */
 function periksaCsv(teks){
   const R=uraiCsv(teks).map((r,i)=>({r,b:i+1})).filter(x=>x.r.some(c=>c));if(!R.length)return{galat:'File kosong.'};
-  const H=R[0].r.map(kepala),jenis=H.includes('tipe_box')?'serah':H.includes('nama_part')||H.includes('isi_standar')?'part':H.includes('box_standar')||H.includes('box_kardus')?'stok':'';
+  const H=R[0].r.map(kepala),jenis=H.includes('tipe_box')?'serah':H.includes('nama_part')||H.includes('isi_standar')||H.includes('isi_kardus')||H.includes('lokasi')?'part':H.includes('box_standar')||H.includes('box_kardus')?'stok':'';
   if(!jenis||!H.includes('kode_part'))return{galat:'Judul kolom tidak dikenal. Pakai file contoh supaya judulnya sama.'};
   const wajib={stok:[],serah:['tanggal','jenis','petugas','jumlah_box'],part:[]}[jenis].filter(k=>!H.includes(k));if(wajib.length)return{galat:`Kolom ${wajib.join(', ')} tidak ada.`};
-  const ok=[],salah=[],ada=new Map(parts().map(p=>[p.id.toUpperCase(),p])),lihat=new Set(),butuh={},lokBaru=new Map();
+  const ok=[],salah=[],ada=new Map(parts().map(p=>[p.id.toUpperCase(),p])),lihat=new Set(),butuh={},lokBaru=new Map(),iK=H.indexOf('kode_part'),iL=H.indexOf('lokasi'),pindah=new Set(iL<0?[]:R.slice(1).filter(x=>x.r[iL]).map(x=>(x.r[iK]||'').toUpperCase()));
   const bil=(v,n)=>{if(v===undefined||v==='')return 0;if(!/^\d{1,9}$/.test(v))throw`${n} "${v}" harus angka bulat`;return+v};
   for(const{r,b}of R.slice(1)){const g=k=>{const i=H.indexOf(k);return i<0?'':r[i]??''};
     try{const kode=g('kode_part').toUpperCase(),p=ada.get(kode);if(!kode)throw'kode part kosong';if(jenis!=='part'&&!p)throw`kode ${kode} tidak ada di katalog`;
@@ -81,11 +81,14 @@ function periksaCsv(teks){
         for(const[k,f]of[['isi_standar','snp'],['isi_kardus','kardus']])if(g(k)!==''){o[f]=bil(g(k),k.replace('_',' '));if(!o[f])throw'isi box minimal 1'}
         if(!p){if(kode.length>24)throw'kode terlalu panjang';if(!o.name||!o.model||!o.snp)throw`part baru ${kode} perlu nama, model, dan isi standar`;if(!o.kardus)o.kardus=o.snp;o.lok=''}
         const m=o.model||p.model,l=g('lokasi').toUpperCase();
-        if(l){const x=l.match(/^(\d)-(\d)([A-F])$/),A=x&&AREA[x[1]];if(!A||+x[2]<1||+x[2]>A.b||'ABCDEF'.indexOf(x[3])>=A.k)throw`lokasi "${l}" tidak ada di peta`;if(!A.m.includes(m))throw`area ${x[1]} bukan untuk model ${m}`;const pk=parts().find(q=>q.lok===l&&q.id!==p?.id);if(pk||lokBaru.has(l))throw`lokasi ${l} sudah dipakai ${pk?pk.id:lokBaru.get(l)}`;lokBaru.set(l,kode);o.lok=l}
-        else if(p&&o.model&&o.model!==p.model&&p.lok&&!AREA[p.lok[0]].m.includes(m))o.lok='';
-        if(!Object.keys(o).length)throw'tidak ada yang diubah';ok.push({id:p?p.id:kode,o,baru:!p})}
+        if(l){if(!LOK.has(l))throw`lokasi "${l}" tidak ada di peta`;if(!bolehDi(l,m))throw`area ${AREA[LOK.get(l)].n} bukan untuk model ${m}`;const pk=parts().find(q=>q.lok===l&&q.id!==p?.id&&!pindah.has(q.id.toUpperCase()));if(pk||lokBaru.has(l))throw`lokasi ${l} sudah dipakai ${pk?pk.id:lokBaru.get(l)}`;lokBaru.set(l,kode);o.lok=l}
+        else if(p&&o.model&&o.model!==p.model&&p.lok&&!bolehDi(p.lok,m))o.lok='';
+        if(!Object.keys(o).length)throw'tidak ada yang diubah';ok.push({id:p?p.id:kode,o,baru:!p,b})}
       lihat.add(kode)}catch(x){if(typeof x!=='string')throw x;salah.push({b,m:x})}}
-  return{jenis,ok,salah};
+  // Tukar posisi dalam satu file boleh; kalau baris pemilik lama gagal, posisinya tetap dianggap terpakai.
+  if(jenis==='part')for(let ulang=true;ulang;){ulang=false;const pindahOk=new Set(ok.filter(x=>x.o.lok!==undefined).map(x=>x.id)),isi=new Map(parts().filter(p=>p.lok&&!pindahOk.has(p.id)).map(p=>[p.lok,p.id]));
+    for(let i=ok.length-1;i>=0;i--){const l=ok[i].o.lok;if(l&&isi.has(l)&&isi.get(l)!==ok[i].id){salah.push({b:ok[i].b,m:`lokasi ${l} sudah dipakai ${isi.get(l)}`});ok.splice(i,1);ulang=true}}}
+  salah.sort((a,b)=>a.b-b.b);return{jenis,ok,salah};
 }
 async function bacaCsv(f){
   if(f.size>2e6)return toast('File terlalu besar, maksimal 2 MB.');
@@ -114,7 +117,7 @@ function vCadang(){
   return `<div class="head"><div><h2>Cadangan</h2><p>${S.net?'Data juga ada di Google Sheet. Cadangan ini berguna sebelum perubahan besar.':'Data hanya ada di perangkat ini. Unduh cadangan secara rutin.'}</p></div></div>
   <div class="row"><button class="go" data-a="backup">Unduh cadangan</button><button data-a="restore">Pulihkan</button><button data-a="contoh">Isi data simulasi</button><button class="bad" data-a="mulai">Kosongkan stok</button><input type="file" id="fr" accept=".json,application/json" hidden></div>`;
 }
-function vData(){return `<section class="yel" style="padding-bottom:20px"><h1>Data stok</h1><div class="chips" style="margin-top:16px">${Object.entries(TAB).map(([k,t])=>`<button data-a="tab" data-id="${k}" aria-pressed="${ui.d===k}">${t}</button>`).join('')}</div></section><section>${{hitung:vHitung,csv:vCsv,net:vNet,cadang:vCadang}[ui.d]()}</section>`}
+function vData(){if(!bisaEdit())return `<section>${vNet()}</section>`;return `<section class="yel" style="padding-bottom:20px"><h1>Data stok</h1><div class="chips" style="margin-top:16px">${Object.entries(TAB).map(([k,t])=>`<button data-a="tab" data-id="${k}" aria-pressed="${ui.d===k}">${t}</button>`).join('')}</div></section><section>${{hitung:vHitung,csv:vCsv,net:vNet,cadang:vCadang}[ui.d]()}</section>`}
 Object.assign(A,{
   tab:id=>{ui.d=id;render()},hm:id=>{ui.hm=id;ui.hq='';render()},
   buangh:()=>tanya('Kosongkan isian?','Angka yang belum disimpan akan dihapus. Stok tidak berubah.','Kosongkan isian',()=>{S.hitung={};simpan();render()}),

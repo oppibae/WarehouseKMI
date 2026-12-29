@@ -27,13 +27,13 @@ function docKartu(p,polos){
   const {r,awal}=polos?{r:[],awal:null}:rentang(p.id),rows=[];
   if(awal)rows.push([tgl(ui.dari),'','Saldo awal','','',nf(awal.saldo),nf(awal.S),nf(awal.K),'','','']);
   for(const x of r)rows.push([tgl(hariCek(x.d)),x.d.no,ketLine(x.d,x.l),x.masuk?nf(x.masuk):'',x.keluar?nf(x.keluar):'',nf(x.saldo),nf(x.S),nf(x.K),x.d.petugas,x.d.cekOleh,'']);
-  return{t:'Stockcard',img:p.img,kv:[['Nama part',p.name],['Lokasi',p.lok?`Area ${p.lok[0]}, posisi ${p.lok}`:'-'],['Kode part',p.id],['Isi box standar',`${nf(p.snp)} pcs`],['Model',p.model+(p.note?' '+p.note:'')],['Isi box kardus',isiKardus(p)]],
+  return{t:'Stockcard',img:p.img,kv:[['Nama part',p.name],['Lokasi',namaLok(p.lok)||'-'],['Kode part',p.id],['Isi box standar',`${nf(p.snp)} pcs`],['Model',p.model+(p.note?' '+p.note:'')],['Isi box kardus',isiKardus(p)]],
     head:['Tanggal','No dokumen','Keterangan','Masuk (pcs)','Keluar (pcs)','Saldo (pcs)','Di standar','Di kardus','Petugas','Dicek','Paraf'],w:[17,23,35,14,14,15,15,15,18,14,10],num:[3,4,5,6,7],rows:pad(rows,polos?28:Math.max(24,rows.length+4),11)};
 }
 function docBukti(d){
   if(d.jenis==='adj')return{t:'Berita acara stok opname',kv:[['No dokumen',d.no],['Tanggal',tgl(d.tgl)],['Alasan',d.ket||'-'],['Jumlah baris',d.lines.length]],
     head:['No','Kode part','Nama part','Model','Lokasi','Jenis box','Tercatat (pcs)','Fisik (pcs)','Selisih (pcs)'],w:[8,24,52,16,15,24,17,17,17],num:[6,7,8],
-    rows:d.lines.map((l,i)=>{const p=part(l.p);return[i+1,l.p,p.name,p.model,p.lok,TIPE[l.tipe],l.catat===undefined?'':nf(l.catat),l.fisik===undefined?'':nf(l.fisik),(l.cek>0?'+':'')+nf(l.cek)]}),sign:[['Yang menghitung',''],['PPIC Warehouse',PPIC]]};
+    rows:d.lines.map((l,i)=>{const p=part(l.p);return[i+1,l.p,p.name,p.model,p.lok,TIPE[l.tipe],l.catat===undefined?'':nf(l.catat),l.fisik===undefined?'':nf(l.fisik),(l.cek>0?'+':'')+nf(l.cek)]}),sign:[['Yang menghitung',d.petugas===PPIC?'':d.petugas],['PPIC Warehouse',PPIC]]};
   const ok=d.status==='ok';
   return{t:'Bukti serah terima material',kv:[['No dokumen',d.no],['Jenis',JENIS[d.jenis]],['Tanggal',tgl(d.tgl)],['Shift',d.shift],['Petugas',d.petugas],['Status',STATUS[d.status]],['Keterangan',d.ket||'-'],['Catatan cek',d.cekKet||'-']],
     head:['No','Kode part','Nama part','Model','Lokasi','Jenis box','Isi/box','Box','Sisa','Total (pcs)','Dicek (pcs)'],w:[8,23,45,15,14,20,13,11,11,15,15],num:[6,7,8,9,10],
@@ -52,9 +52,9 @@ Object.assign(A,{
     pratinjau('Rekap serah terima',[{t:'Rekap serah terima',kv:[['Tanggal',`${tgl(a)||'awal'} sampai ${tgl(b)||'sekarang'}`],['Dokumen',l.length]],head:['No dokumen','Tanggal','Shift','Jenis','Kode part','Nama part','Dilaporkan','Dicek','Petugas','Status'],w:[23,18,9,20,22,37,17,13,16,15],num:[6,7],
       rows:l.flatMap(d=>d.lines.map(x=>[d.no,tgl(d.tgl),d.shift,JENIS[d.jenis],x.p,part(x.p).name,nf(x.pcs),d.status==='ok'?nf(x.cek):'',d.petugas,STATUS[d.status]])),sign:[['Petugas serah terima',''],['PPIC Warehouse',PPIC]]}],`rekap-serah-terima-${a||'awal'}-${b||iso()}`)},
   ckat:()=>{const[m,l]=pilih('pg');pratinjau('Katalog part',[{t:'Katalog part',kv:[['Model',m||'Semua'],['Jumlah part',l.length]],head:['No','Gambar','Kode part','Nama part','Model','Lokasi','Isi box standar','Isi box kardus'],w:[9,30,26,52,18,15,20,20],num:[6,7],rows:l.map((p,i)=>[i+1,{img:p.img},p.id,p.name,p.model,p.lok,nf(p.snp),nf(p.kardus)])}],`katalog-part-${m||'semua'}`)},
-  chitung:()=>{const[m,l]=pilih('ph');const o=[...l].sort((a,b)=>(a.lok||'z').localeCompare(b.lok||'z')),area=[...new Set(o.map(p=>p.lok[0]||''))];
-    pratinjau('Lembar hitung opname',area.map(a=>({t:`Lembar hitung ${a?'area '+a:'part tanpa lokasi'}`,kv:[['Tanggal','..............................'],['Dihitung oleh','..............................']],head:['Lokasi','Kode part','Nama part','Model','Isi/box','Box standar','Sisa pcs','Box kardus','Sisa pcs'],w:[15,25,56,17,15,17,14,17,14],num:[4],rows:o.filter(p=>(p.lok[0]||'')===a).map(p=>[p.lok,p.id,p.name,p.model,p.snp===p.kardus?p.snp:`${p.snp} / ${p.kardus}`,'','','','']),sign:[['Yang menghitung',''],['PPIC Warehouse',PPIC]]})),`lembar-hitung-${m||'semua'}`)},
-  cpeta:()=>{const st=stok(),l=parts().filter(p=>p.lok).sort((a,b)=>a.lok.localeCompare(b.lok));pratinjau('Peta lokasi',[{t:'Peta lokasi gudang',kv:[['Area 1 sampai 3','5H45 dan 5J45'],['Dicetak',kini()],['Area 4 sampai 6','4L45W']],svg:peta(0,'',true),head:['Lokasi','Kode part','Nama part','Model','Stok (pcs)'],w:[25,35,75,25,30],num:[4],rows:l.map(p=>{const s=stokPart(p.id,st);return[p.lok,p.id,p.name,p.model,nf(s.S+s.K)]})}],'peta-lokasi')}
+  chitung:()=>{const[m,l]=pilih('ph');const o=[...l].sort((a,b)=>urutLok(a,b)),area=[...new Set(o.map(p=>LOK.get(p.lok)||''))];
+    pratinjau('Lembar hitung opname',area.map(a=>({t:`Lembar hitung ${a?AREA[a].n:'part tanpa lokasi'}`,kv:[['Tanggal','..............................'],['Dihitung oleh','..............................']],head:['Lokasi','Kode part','Nama part','Model','Isi/box','Box standar','Sisa pcs','Box kardus','Sisa pcs'],w:[15,25,56,17,15,17,14,17,14],num:[4],rows:o.filter(p=>(LOK.get(p.lok)||'')===a).map(p=>[p.lok,p.id,p.name,p.model,p.snp===p.kardus?p.snp:`${p.snp} / ${p.kardus}`,'','','','']),sign:[['Yang menghitung',''],['PPIC Warehouse',PPIC]]})),`lembar-hitung-${m||'semua'}`)},
+  cpeta:()=>{const st=stok(),l=parts().filter(p=>p.lok).sort(urutLok);pratinjau('Peta lokasi',[{t:'Peta lokasi gudang',kv:[['Jumlah part',l.length],['Dicetak',kini()]],svg:peta(0,'',true),head:['Area','Posisi','Kode part','Nama part','Model','Stok (pcs)'],w:[30,22,30,63,20,25],num:[5],rows:l.map(p=>{const s=stokPart(p.id,st);return[AREA[LOK.get(p.lok)].n,p.lok,p.id,p.name,p.model,nf(s.S+s.K)]})}],'peta-lokasi')}
 });
 
 /* ---------- PDF ---------- */
@@ -62,7 +62,7 @@ const skrip=u=>new Promise((y,n)=>{if($(`script[src="${u}"]`)?.dataset.ok)return
 const cache={};
 async function gambar(src,W,skala=1){ // jadikan JPEG supaya bisa masuk PDF; null kalau browser menolak (misalnya dibuka dari file://)
   if(!src)return null;if(cache[src])return cache[src];
-  try{const i=new Image();i.src=src;await i.decode();const w=(W||i.naturalWidth)*skala,hh=w*i.naturalHeight/i.naturalWidth,c=document.createElement('canvas');c.width=w;c.height=hh;const x=c.getContext('2d');x.fillStyle=skala>1?'#ffde59':'#fff';x.fillRect(0,0,w,hh);x.drawImage(i,0,0,w,hh);const o={u:c.toDataURL('image/jpeg',.88),r:hh/w};if(skala===1)cache[src]=o;return o}catch(e){return null}
+  try{const i=new Image();i.src=src;await i.decode();const w=(W||i.naturalWidth)*skala,hh=w*i.naturalHeight/i.naturalWidth,c=document.createElement('canvas');c.width=w;c.height=hh;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,hh);x.drawImage(i,0,0,w,hh);const o={u:c.toDataURL('image/jpeg',.88),r:hh/w};if(skala===1)cache[src]=o;return o}catch(e){return null}
 }
 const muatDlm=(o,x,y,w,t)=>{let a=w,b=w*o.r;if(b>t){b=t;a=t/o.r}return[o.u,'JPEG',x+(w-a)/2,y+(t-b)/2,a,b]};
 async function buatPdf(docs){
@@ -75,7 +75,7 @@ async function buatPdf(docs){
     y=d.img?30:24;pdf.setLineWidth(.5).line(10,y,200,y);y+=5;pdf.setFontSize(9);
     d.kv.forEach(([k,v],i)=>{const x=i%2?108:10,yy=y+Math.floor(i/2)*5;pdf.setFont('helvetica','normal').text(String(k),x,yy);pdf.setFont('helvetica','bold').text(pdf.splitTextToSize(': '+v,64)[0],x+28,yy)});
     y+=Math.ceil(d.kv.length/2)*5;
-    if(d.svg){const g=await gambar('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(d.svg),360,3);if(g){const w=110;pdf.addImage(g.u,'JPEG',10,y,w,w*g.r);y+=w*g.r+4}else gagal++}
+    if(d.svg){const g=await gambar('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(d.svg),396,3);if(g){const w=110;pdf.addImage(g.u,'JPEG',10,y,w,w*g.r);y+=w*g.r+4}else gagal++}
     const pics={};for(const r of d.rows)for(const c of r)if(c&&c.img)pics[c.img]=await gambar(c.img)||(gagal++,null);
     const adaPic=Object.keys(pics).length>0;
     pdf.autoTable({startY:y,margin:{left:10,right:10,top:12,bottom:14},head:[d.head],body:d.rows.map(r=>r.map(c=>c&&c.img!==undefined?{content:'',pic:c.img}:String(c??''))),theme:'grid',rowPageBreak:'avoid',
