@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Warehouse KMI</title>
+<meta name="claude:search" content="Aplikasi gudang finish good Warehouse KMI: katalog part bergambar, isi box standar dan box kardus, peta area 1 sampai 6, serah terima material, pengecekan PPIC, stockcard, dan cetak. Tampilan kuning dengan peta gudang interaktif. Warehouse inventory, stock card and goods handover app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffde59">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#peta"><img src="icons/192.png" alt="" width="36" height="36"><b>Warehouse KMI</b></a>
+  <nav id="nav" aria-label="Menu utama"></nav>
+  <a id="net" href="#data" hidden></a>
+  <label class="who"><span>Bertugas</span><select id="user"></select></label>
+</header>
+<div id="sim" hidden></div>
+<main id="main"></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<section id="pv" hidden aria-label="Pratinjau cetak">
+  <div class="pvbar"><b id="pvt"></b><button id="pvprint" class="go">Cetak</button><button id="pvpdf">Unduh PDF</button><button id="pvx">Tutup</button></div>
+  <div id="sheets"></div>
+</section>
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="input.js"></script>
+<script src="sinkron.js"></script>
+<script src="cetak.js"></script>
+<script src="mulai.js"></script>
+</body>
+</html>
