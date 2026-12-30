@@ -276,13 +276,15 @@ function editDialog(id){
   <div class="f2"><label><span>Kode part</span><input name="id" required maxlength="24" value="${h(p.id)}"${id?' readonly':''}></label><label><span>Model</span><select name="model">${opsi(MODEL.map(m=>[m,m]),p.model)}</select></label>
   <label><span>Isi box standar (pcs)</span><input name="snp" type="number" min="1" step="1" required value="${p.snp}"></label><label><span>Isi box kardus (pcs)</span><input name="kardus" type="number" min="1" step="1" required value="${p.kardus}"></label></div>
   <label><span>Kebutuhan delivery 1 hari (pcs, boleh kosong)</span><input name="butuh" type="number" inputmode="numeric" min="0" step="1" value="${p.butuh||''}"></label>
+  <div class="f2"><label><span>Cycle time (detik, boleh kosong)</span><input name="ct" type="number" inputmode="decimal" min="0" step="any" value="${p.ct||''}"></label><label><span>Target 1 shift (pcs, boleh kosong)</span><input name="shift" type="number" inputmode="numeric" min="0" step="1" value="${p.shift||''}"></label></div>
   <label><span>Lokasi</span><select name="lok">${opsiLok(p,p.model)}</select></label><label><span>Ganti foto</span><input name="foto" type="file" accept="image/*"></label>
   <p class="warn" id="perr" role="alert"></p><div class="acts"><button type="button" data-a="tutup">Tutup</button><button class="go">Simpan</button></div></form>`);
 }
 function simpanPart(f){
   const v=f.elements,id=f.dataset.id||v.id.value.trim().toUpperCase(),e=m=>{$('#perr').textContent=m};
   if(!f.dataset.id&&parts().some(p=>p.id===id))return e('Kode ini sudah ada di katalog.');
-  const o={name:v.name.value.trim(),model:v.model.value,snp:int(v.snp.value),kardus:int(v.kardus.value),lok:v.lok.value};if(int(v.butuh.value)!==(id&&parts().find(p=>p.id===id)?.butuh||0))o.butuh=int(v.butuh.value);if(fotoBaru)o.img=fotoBaru;
+  const o={name:v.name.value.trim(),model:v.model.value,snp:int(v.snp.value),kardus:int(v.kardus.value),lok:v.lok.value};if(int(v.butuh.value)!==(id&&parts().find(p=>p.id===id)?.butuh||0))o.butuh=int(v.butuh.value);
+  const lama=parts().find(p=>p.id===id)||{},ct=Math.max(0,angka(v.ct.value)),shift=int(v.shift.value);if(ct!==(lama.ct||0))o.ct=ct;if(shift!==(lama.shift||0))o.shift=shift;if(fotoBaru)o.img=fotoBaru;
   if(!o.name||!id)return e('Nama dan kode harus diisi.');
   simpanBagian(id,o);lapor();tutup();render();toast('Part disimpan');
 }
